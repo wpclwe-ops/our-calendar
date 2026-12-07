@@ -270,14 +270,14 @@ def test_migration_from_v5_preserves_events_and_repeat_start(service,event,tmp_p
     # Remove only additive v6 structures to model a real pre-upgrade database.
     with service.db.transaction() as c:
         for table in ('plan_jobs','plan_reminders','plans','plan_tombstones'):c.execute('DROP TABLE '+table)
-        c.execute('DELETE FROM schema_version WHERE version=6')
+        c.execute('DELETE FROM schema_version WHERE version>=6')
         prefs=service.user(c,'1');prefs['touch_bar']=['categories','week','day','settings'];prefs.pop('id')
         c.execute('UPDATE users SET data=? WHERE id=?',(dump(prefs),'1'))
     for _ in range(2):
         upgraded=Service(Database(service.config.database),service.config)
         assert upgraded.get_event('1',event['id'])['title']=='Together'
-        assert upgraded.state('1')['me']['touch_bar']==['categories','week','day','plans','settings']
-        with upgraded.db.transaction() as c:assert c.execute('SELECT max(version) FROM schema_version').fetchone()[0]==6
+        assert upgraded.state('1')['me']['touch_bar']==['week','day','plans','settings']
+        with upgraded.db.transaction() as c:assert c.execute('SELECT max(version) FROM schema_version').fetchone()[0]==7
 
 def test_rollback_preparation_keeps_plans_and_cancels_private_queues(plans,service,tmp_path):
     from scripts.prepare_plans_rollback import prepare

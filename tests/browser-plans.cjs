@@ -13,6 +13,13 @@ const assert=require('node:assert/strict'),{mkdtempSync,rmSync}=require('node:fs
   assert.equal(await p.locator('.plans-day').count(),0);
   assert.deepEqual(await p.locator('.bottom-nav>button').evaluateAll(nodes=>nodes.map(n=>n.dataset.tab||n.dataset.view)),['day','month','plans','settings']);
   await p.locator('.bottom-nav [data-tab=plans]').click();await p.waitForSelector('.plans-page');
+  assert.equal(await p.locator('#plan-controls').isVisible(),false);
+  assert.equal(await p.locator('[data-action=plan-new]').evaluate(el=>el.getBoundingClientRect().width),56);
+  await p.locator('[data-action=plan-toggle-filters]').click();
+  assert.equal(await p.locator('#plan-controls').isVisible(),true);
+  assert.equal(await p.locator('[data-action=plan-filter][data-owner=""]').getAttribute('aria-pressed'),'true');
+  await p.locator('[data-action=plan-toggle-filters]').click();
+
   await p.locator('[data-action=plan-new]').click();await p.waitForSelector('#plan-form');
   await p.locator('#plan-form [name=title]').fill('Private browser surprise');
   await p.locator('#plan-form [name=type]').selectOption('deadline');

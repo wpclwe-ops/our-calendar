@@ -347,3 +347,20 @@ html,body{overscroll-behavior:none}
 .list-swipe-hint[data-action=delete]{color:var(--danger)}
 .centered-confirmation{align-items:center;padding:24px}
 .centered-confirmation .modal{max-width:360px;border-radius:22px;padding:24px;max-height:calc(100dvh - 48px)}
+
+.calendar-actions .fab{width:56px;height:56px;min-height:56px;margin-left:auto;align-self:end}
+.calendar-actions .fab .svg-icon{width:30px;height:30px}
+body:is([data-tab="plans"],[data-tab="categories"]) .navigation-content{padding-bottom:calc(var(--navigation-clearance) + 56px)}
+.calendar-controls[data-view="day"] .calendar-heading{column-gap:12px;row-gap:2px;grid-template-rows:minmax(44px,auto) 44px}
+.calendar-controls[data-view="day"] .calendar-heading>.grow,
+.calendar-controls[data-view="day"] .calendar-tools{display:contents}
+.calendar-controls[data-view="day"] .calendar-heading .month-title{grid-area:1/1;margin:0}
+.calendar-controls[data-view="day"] .day-weekday{grid-area:2/1}
+.calendar-controls[data-view="day"] .calendar-tools .icon{grid-area:1/2;justify-self:start}
+.calendar-controls[data-view="day"] .calendar-tools .icon:nth-child(2){margin-left:44px}
+.calendar-controls[data-view="day"] .calendar-tools .icon:nth-child(3){margin-left:88px}
+.calendar-controls[data-view="day"] .calendar-tools .period-prev{grid-row:2;margin-left:44px}
+.calendar-controls[data-view="day"] .calendar-tools .period-next{grid-row:2;margin-left:88px}
+@media(max-width:440px){
+ .bottom-nav[data-count="6"] [data-tab="categories"] .touchbar-content>span{display:none}
+}
