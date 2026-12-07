@@ -23,7 +23,7 @@ const {mkdtempSync,rmSync}=require('node:fs');const {tmpdir}=require('node:os');
  }
  const back=async()=>{await page.locator('[data-action="back"]').first().click();await wait()};
  assert.equal(await page.evaluate(()=>view),'day');
- assert.deepEqual(await page.locator('.bottom-nav button').allTextContents(),['День','Месяц','Настройки']);
+ assert.deepEqual(await page.locator('.bottom-nav button').allTextContents(),['День','Месяц','Планы','Настройки']);
  assert.equal(await page.locator('.calendar-view-row').count(),0);
  assert.equal(await page.locator('.now-line').getAttribute('data-time'),'22:30');
  const line=await page.locator('.now-line').boundingBox(),viewport=await page.locator('.timeline').boundingBox();assert.ok(line.y>=viewport.y&&line.y<=viewport.y+viewport.height);

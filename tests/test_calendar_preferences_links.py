@@ -62,18 +62,18 @@ def test_telegram_button_label_and_url(service):
 
 
 def test_touchbar_personal_defaults_order_and_restore(service, backup):
-    default = ['day', 'month', 'settings']
+    default = ['day', 'month', 'plans', 'settings']
     assert service.state('1')['me']['touch_bar'] == default
     custom = ['categories', 'week', 'day', 'month', 'settings']
     service.settings('1', {'touch_bar': custom})
-    assert service.state('1')['me']['touch_bar'] == custom
+    assert service.state('1')['me']['touch_bar'] == custom[:-1]+['plans','settings']
     assert service.state('2')['me']['touch_bar'] == default
     archive = backup.export('1')
     service.settings('1', {'touch_bar': ['settings']})
     preview = backup.preview('1', archive)
     assert 'touch_bar' in preview['profile']
     backup.apply('1', archive, [], [], [], preview_id=preview['preview_id'], profile_fields=['touch_bar'])
-    assert service.state('1')['me']['touch_bar'] == custom
+    assert service.state('1')['me']['touch_bar'] == custom[:-1]+['plans','settings']
     assert service.state('2')['me']['touch_bar'] == default
     with service.db.transaction() as c:
         prefs = service.user(c, '2'); prefs.pop('id'); prefs.pop('touch_bar')

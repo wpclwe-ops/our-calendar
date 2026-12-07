@@ -72,8 +72,8 @@ Object.assign(words.ru,{calendar_deletion_expired:'30-дневный срок и
 Object.assign(words.en,{calendar_deletion_expired:'The 30-day period has ended. The calendar is being permanently deleted.',deleted_at:'Trash state',count_or_until:'Choose one recurrence end condition.',repeatEvery:'Repeat every',repeatUnitDays:'days',repeatUnitWeeks:'weeks',repeatUnitMonths:'months',repeatUnitYears:'years',weekdays:'Weekdays',monthPattern:'Monthly pattern',byDate:'By date',byWeekday:'By weekday',monthDay:'Day of month',ordinal:'Which occurrence',firstOrdinal:'First',secondOrdinal:'Second',thirdOrdinal:'Third',fourthOrdinal:'Fourth',fifthOrdinal:'Fifth',lastOrdinal:'Last',weekday:'Weekday',repeatEnd:'Ends',neverEnd:'Never',onDate:'On date (inclusive)',afterCount:'After occurrences',repeatCount:'Number of occurrences',repeatUntil:'Last date',preserveRule:'Keep existing recurrence',preserveRuleHelp:'This series has a special pattern. It will be kept. Select another recurrence to replace it.',shortMonthHelp:'Months without this date or weekday are skipped.',choose_weekdays:'Select at least one weekday.',invalid_recurrence:'Check the recurrence settings.',otherOccurrences:'Other dates in this series',occurrencesMonth:'Month',noOccurrences:'No occurrences this month.',retranslateCategory:'Translate name again',systemStatus:'Service status',serviceReady:'Working',serviceDelayed:'Needs attention',backupReady:'Backup saved',backupPending:'Waiting for first backup',backupUnavailable:'Backups need configuration',lastBackup:'Last backup',automaticBackups:'Automatic backups',refreshStatus:'Refresh status'});
 Object.assign(words.ru,{defaultDayLayout:'Вид дня по умолчанию',month_layout:'Вид месяца',monthPaged:'Постраничный',monthScroll:'Прокручиваемый',default_duration:'Длительность события',duration30:'30 минут',duration60:'1 час',duration120:'2 часа',durationOther:'Другая',durationMinutes:'Длительность в минутах',now:'Сейчас',eventUnavailable:'Событие удалено или недоступно.',dragHint:'Удерживайте и перетащите, чтобы изменить время',invalid_settings:'Проверьте значение настройки.'});
 Object.assign(words.en,{defaultDayLayout:'Default day view',month_layout:'Month view',monthPaged:'Paged',monthScroll:'Scrolling',default_duration:'Default event duration',duration30:'30 minutes',duration60:'1 hour',duration120:'2 hours',durationOther:'Custom',durationMinutes:'Duration in minutes',now:'Now',eventUnavailable:'This event was deleted or is unavailable.',dragHint:'Hold and drag to change the time',invalid_settings:'Check this setting.'});
-Object.assign(words.ru,{touchBar:'Touch Bar',touch_bar:'Touch Bar',touchBarHelp:'Выберите кнопки нижней панели и измените их порядок. Настройки всегда доступны последними.',moveUp:'Выше',moveDown:'Ниже',alwaysVisible:'Всегда на панели'});
-Object.assign(words.en,{touchBar:'Touch Bar',touch_bar:'Touch Bar',touchBarHelp:'Choose and reorder the bottom navigation buttons. Settings always stays last.',moveUp:'Move up',moveDown:'Move down',alwaysVisible:'Always visible'});
+Object.assign(words.ru,{touchBar:'Touch Bar',touch_bar:'Touch Bar',touchBarHelp:'Выберите кнопки нижней панели и измените их порядок. Планы и Настройки закреплены в конце.',moveUp:'Выше',moveDown:'Ниже',alwaysVisible:'Всегда на панели'});
+Object.assign(words.en,{touchBar:'Touch Bar',touch_bar:'Touch Bar',touchBarHelp:'Choose and reorder the bottom navigation buttons. Plans and Settings stay fixed at the end.',moveUp:'Move up',moveDown:'Move down',alwaysVisible:'Always visible'});
 Object.assign(words.ru,{changeStatus:'Изменить статус события',eventReminders:'Мои напоминания · это событие',eventReminderHelp:'Эти интервалы действуют только для данного события и только для вас. Настройки напоминаний партнёра независимы.',backToSettings:'К настройкам'});
 Object.assign(words.en,{changeStatus:'Change event status',eventReminders:'My reminders · this event',eventReminderHelp:'These intervals apply only to this event and to you. Your partner manages their own reminders.',backToSettings:'Back to settings'});
 Object.assign(words.ru,{invalid_default_reminder:'Выберите одно напоминание по умолчанию.',reminder:'Напоминание',additionalReminder:'Ещё напоминание',noReminder:'Не напоминать',remindBefore:'За ',reminderOther:'Другое…',reminderAmount:'За сколько напомнить',reminderUnit:'Единица времени',reminderMinutes:'Минуты',reminderHours:'Часы',reminderDays:'Дни',addReminder:'Добавить напоминание',invalidCustomReminder:'Введите целый интервал от 1 минуты до 365 дней.',backToSettings:'В настройки',ambiguous_local_time_choose_fold:'Укажите первый или второй вариант в разделе «Переход на зимнее время».'});
@@ -89,6 +89,9 @@ Object.assign(icons,{weekThree:'<rect x="3" y="3" width="18" height="18" rx="2"/
 const weekLayout=()=>state?.me?.week_layout||'agenda';
 const weekLayoutLabel=layout=>t({agenda:'weekAgenda',three:'weekThree',seven:'weekSeven'}[layout]);
 const radioSegment=(name,items,value)=>`<div class="segment radio-segment" role="group" aria-label="${esc(t(({category_id:'category','filter-category':'category','filter-owner':'owner','filter-status':'status','event-status':'status'}[name]||name)))}">${items.map(([v,l])=>`<label><input type="radio" name="${name}" value="${esc(v)}" ${v===value?'checked':''}><span>${esc(l)}</span></label>`).join('')}</div>`;
+let plans=[],planTrash=[],currentPlan=null,planForm=null,planReturn=null,planFilter='',planQuery='',planCompletedOpen=false;
+Object.assign(words.ru,PlanUI.words.ru);Object.assign(words.en,PlanUI.words.en);
+icons.plans='<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/>';
 let state=null,cfg={},events=[],categories=[],tab='calendar',page='main',selected='',view='day',query='',showSearch=false,showFilters=false;
 let filter={owner:'',category:'',status:''},currentEvent=null,formEvent=null,formBase=null,formScope='all',archiveData=null,previewData=null,inviteUrl='';
 let token='',busy=false,fetchVersion=0,detailLanguage='',systemStatus=null,providerStatuses={};
@@ -200,11 +203,11 @@ function header(){
  const right=form?`<button type="submit" form="event-form" class="header-save">${t('save')}</button>`:page==='detail'?'':active?button('tab',icon('settings'),'icon','data-tab="settings" aria-label="'+t('settings')+'"'):'';
  return `<header class="header ${tg?.initData&&!sub?'telegram-native':''}"><div class="header-side">${left}</div><div class="header-title">${form?t(currentEvent?'editEvent':'newEvent'):'Our Calendar'}${!form?'<small>mini app</small>':''}</div><div class="header-side right">${right}</div></header>`;
 }
-function touchBarItems(){return state.me.touch_bar||['day','month','settings']}
+function touchBarItems(){const items=state.me.touch_bar||['day','month','settings'];return [...items.filter(v=>!['plans','settings'].includes(v)),'plans','settings']}
 function navigation(){return `<nav class="bottom-nav" aria-label="${esc(t('calendar'))}">${touchBarItems().map(id=>{const mode=['day','week','month'].includes(id),active=mode?tab==='calendar'&&view===id:tab===id;return `<button type="button" data-action="${mode?'nav-view':'tab'}" ${mode?`data-view="${id}"`:`data-tab="${id}"`} class="${active?'active':''}" ${active?'aria-current="page"':''}><span class="touchbar-content">${icon(id==='day'?'sun':id==='week'||id==='month'?'calendar':id)}<span>${t(id)}</span></span></button>`}).join('')}</nav>`}
 function touchBarPage(){
  const items=touchBarItems(),available=['day','week','month','categories'].filter(id=>!items.includes(id));
- return `<h1>${t('touchBar')}</h1><p class="privacy">${t('touchBarHelp')}</p><section class="form-group touchbar-editor">${[...items,...available].map(id=>{const index=items.indexOf(id),fixed=id==='settings',checked=index>=0;return `<div class="touchbar-row" data-item="${id}"><label><input type="checkbox" name="touchbar-item" value="${id}" ${checked?'checked':''} ${fixed?'disabled':''}>${t(id)}${fixed?`<small>${t('alwaysVisible')}</small>`:''}</label>${checked&&!fixed?`<button type="button" class="touchbar-handle icon" data-drag="${id}" aria-label="${esc(t(id))}" title="${esc(t('touchBarHelp'))}">☰</button>${button('touchbar-move',icon('prev'),'icon',`data-item="${id}" data-direction="-1" aria-label="${t('moveUp')}" ${index===0?'disabled':''}`)}${button('touchbar-move',icon('next'),'icon',`data-item="${id}" data-direction="1" aria-label="${t('moveDown')}" ${index===items.length-2?'disabled':''}`)}`:''}</div>`}).join('')}</section>`;
+ return `<h1>${t('touchBar')}</h1><p class="privacy">${t('touchBarHelp')}</p><section class="form-group touchbar-editor">${[...items,...available].map(id=>{const index=items.indexOf(id),fixed=['plans','settings'].includes(id),checked=index>=0;return `<div class="touchbar-row" data-item="${id}"><label><input type="checkbox" name="touchbar-item" value="${id}" ${checked?'checked':''} ${fixed?'disabled':''}>${t(id)}${fixed?`<small>${t('alwaysVisible')}</small>`:''}</label>${checked&&!fixed?`<button type="button" class="touchbar-handle icon" data-drag="${id}" aria-label="${esc(t(id))}" title="${esc(t('touchBarHelp'))}">☰</button>${button('touchbar-move',icon('prev'),'icon',`data-item="${id}" data-direction="-1" aria-label="${t('moveUp')}" ${index===0?'disabled':''}`)}${button('touchbar-move',icon('next'),'icon',`data-item="${id}" data-direction="1" aria-label="${t('moveDown')}" ${index===items.length-3?'disabled':''}`)}`:''}</div>`}).join('')}</section>`;
 }
 async function saveTouchBar(items){state=await api('settings','PATCH',{touch_bar:items});render()}
 function mountTouchBar(){
@@ -212,7 +215,7 @@ function mountTouchBar(){
   if(e.button!==0||busy)return;e.preventDefault();handle.setPointerCapture(e.pointerId);
   const row=handle.closest('.touchbar-row'),editor=row.parentElement;let moved=false;
   row.classList.add('reordering');
-  const move=event=>{const target=document.elementFromPoint(event.clientX,event.clientY)?.closest('.touchbar-row');if(!target||target===row||target.parentElement!==editor||target.dataset.item==='settings'||!touchBarItems().includes(target.dataset.item))return;const after=event.clientY>target.getBoundingClientRect().top+target.offsetHeight/2;editor.insertBefore(row,after?target.nextSibling:target);moved=true};
+  const move=event=>{const target=document.elementFromPoint(event.clientX,event.clientY)?.closest('.touchbar-row');if(!target||target===row||target.parentElement!==editor||['plans','settings'].includes(target.dataset.item)||!touchBarItems().includes(target.dataset.item))return;const after=event.clientY>target.getBoundingClientRect().top+target.offsetHeight/2;editor.insertBefore(row,after?target.nextSibling:target);moved=true};
   const finish=async event=>{document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',finish);document.removeEventListener('pointercancel',finish);row.classList.remove('reordering');if(event.type==='pointercancel'){render();return}if(!moved)return;busy=true;try{await saveTouchBar($$('.touchbar-row',editor).map(x=>x.dataset.item).filter(id=>touchBarItems().includes(id)))}catch(error){render();toast(error.message)}finally{busy=false}};
   document.addEventListener('pointermove',move);document.addEventListener('pointerup',finish);document.addEventListener('pointercancel',finish);
  }));
@@ -238,6 +241,8 @@ function render(){
   for(const r of state.restores||[]) html+=`<div class="card"><h2>${t('restoreRequest')}</h2><p>${t('restoreRequestHelp')}</p>${r.votes.includes(state.me.id)?`<p class="muted">${t('waiting')}</p>`:button('approve-restore',t('approve'),'primary',`data-id="${esc(r.id)}"`)} ${button('reject-restore',t('reject'),'danger',`data-id="${esc(r.id)}"`)}</div>`;
   html+=`<div class="card"><h2>${t('restoreDeleted')}</h2><p class="muted">${t('fullRestoreInfo')}</p><input id="deleted-archive" type="file" accept=".zip,application/zip" aria-label="${t('chooseFile')}">${button('request-restore',t('restore'),'full')}</div>`;
  }else if(!state.calendar.active){html=`<div class="locked card"><h1>${t('left')}</h1><p>${t('leftHelp')}</p>${button('return',t('return'),'primary full')}</div>`}
+ else if(page==='plan-form')html=PlanUI.form();
+ else if(page==='plan-detail')html=PlanUI.detail();
  else if(page==='form')html=eventForm();
  else if(page==='detail')html=detail();
  else if(page==='trash')html=trashPage();
@@ -249,6 +254,7 @@ function render(){
  else if(page==='settings-section')html=settingsSectionPage();
  else if(tab==='calendar')html=calendarPage();
  else if(tab==='categories')html=categoriesPage();
+ else if(tab==='plans')html=PlanUI.page();
  else html=settingsPage();
  const active=state.calendar?.active;
  document.body.dataset.page=page;document.body.dataset.tab=tab;document.body.classList.toggle('calendar-screen',Boolean(active&&tab==='calendar'&&page==='main'&&!showSearch));
@@ -302,6 +308,7 @@ function calendarPage(){
  html+=`<div class="week-strip">${weekDays().map(d=>button('week-date',`${esc(dateLabel(d,{weekday:'short'}))}<span class="date-number">${Number(d.slice(-2))}</span>${weekIndicator(d)}`,`week-date ${d===selected?'selected':''} ${d===isoDay()?'today':''}`,`data-date="${d}" aria-pressed="${d===selected}"`)).join('')}</div><div class="agenda" data-date="${selected}"><div class="agenda-heading"><h2>${esc(dateLabel(selected,{weekday:'long',day:'numeric',month:'long'}))}</h2><small>${daily.length}</small></div>${taskList(daily)}</div>`;
  }
  }else{
+ html+=PlanUI.dayBlock();
  html+=state.me.day_layout==='list'?dayChecklist():timeline();
  }
  return html;
@@ -570,24 +577,24 @@ function providerStatusLabel(key){
 }
 function settingsPage(){return settingsMenu()}
 
-function trashPage(){return `${button('back',`‹ ${t('back')}`,'plain back')}<h2>${t('trash')}</h2><p class="muted">${t('trashHelp')}</p>${events.map(e=>`<div class="card"><h3>${esc(title(e))}</h3><p class="muted">${esc(e.start)} · ${esc(e.deleted_at.slice(0,10))}</p><div class="row">${button('restore-event',t('restore'),'primary',`data-id="${e.id}" data-revision="${e.revision}" data-occ="${esc(e.occurrence||'')}"`)}${button('permanent-event',t('deleteForever'),'danger',`data-id="${e.id}" data-revision="${e.revision}" data-occ="${esc(e.occurrence||'')}"`)}</div></div>`).join('')||empty()}`}
+function trashPage(){return `${PlanUI.trash()}${button('back',`‹ ${t('back')}`,'plain back')}<h2>${t('trash')}</h2><p class="muted">${t('trashHelp')}</p>${events.map(e=>`<div class="card"><h3>${esc(title(e))}</h3><p class="muted">${esc(e.start)} · ${esc(e.deleted_at.slice(0,10))}</p><div class="row">${button('restore-event',t('restore'),'primary',`data-id="${e.id}" data-revision="${e.revision}" data-occ="${esc(e.occurrence||'')}"`)}${button('permanent-event',t('deleteForever'),'danger',`data-id="${e.id}" data-revision="${e.revision}" data-occ="${esc(e.occurrence||'')}"`)}</div></div>`).join('')||empty()}`}
 function backupPage(){
  let html=`${button('back',`‹ ${t('back')}`,'plain back')}<h2>${t('backup')}</h2><div class="card"><div class="row wrap">${button('download-zip',t('downloadZip'),'primary')}${button('download-ics',t('downloadIcs'))}</div></div><div class="card"><h3>${t('restoreZip')}</h3><input id="archive-file" type="file" accept=".zip,application/zip" aria-label="${t('chooseFile')}"><p></p>${button('preview-backup',t('preview'),'full')}</div>`;
- if(previewData){html+=`<div class="card"><h2>${t('archivePreview')}</h2><p class="muted">${t('archiveInfo')}</p><div class="scrollbox"><h3>${t('categories')}</h3>${previewData.categories.map(c=>`<label class="check-label"><input class="backup-category" type="checkbox" value="${c.id}">${esc(c.data.name)}</label>`).join('')}<h3>${t('smartRules')}</h3>${(previewData.smart_rules||[]).map(r=>`<label class="check-label"><input type="checkbox" class="backup-smart-rule" value="${esc(r.id)}">${esc(r.data.match)}</label>`).join('')}<h3>${t('differences')}</h3>${previewData.changes.map(e=>`<div>${Object.entries(e.fields).map(([k,v])=>`<div class="backup-field"><label class="check-label"><input type="checkbox" class="backup-field-choice" data-id="${e.id}" data-revision="${e.revision}" data-occ="${esc(e.occurrence||'')}" value="${k}">${t(k)}</label><small>${t('current')}</small><pre>${esc(JSON.stringify(v.current))}</pre><small>${t('archive')}</small><pre>${esc(JSON.stringify(v.archive))}</pre></div>`).join('')}</div>`).join('')||`<p class="muted">${t('noDifferences')}</p>`}<h3>${t('recurrenceExceptions')}</h3>${previewData.override_changes.map(e=>`<div class="backup-field"><p>${esc(e.occurrence)}</p>${Object.entries(e.fields).map(([k,v])=>`<label class="check-label"><input type="checkbox" class="backup-override" data-id="${e.id}" data-occ="${esc(e.occurrence)}" data-revision="${e.revision}" value="${esc(k)}">${t(k)}</label><small>${t('current')}</small><pre>${esc(JSON.stringify(v.current))}</pre><small>${t('archive')}</small><pre>${esc(JSON.stringify(v.archive))}</pre>`).join('')}</div>`).join('')}<h3>${t('pair_profile')}</h3>${Object.entries(previewData.pair_profile||{}).map(([k,v])=>`<div class="backup-field"><label class="check-label"><input type="checkbox" class="backup-pair-profile" value="${esc(k)}">${t(k==='name'?'pairName':k==='avatar'?'pairAvatar':k)}</label><small>${t('current')}</small><pre>${esc(k==='avatar'?(v.current?'●':'—'):JSON.stringify(v.current))}</pre><small>${t('archive')}</small><pre>${esc(k==='avatar'?(v.archive?'●':'—'):JSON.stringify(v.archive))}</pre></div>`).join('')}<h3>${t('mySettings')}</h3>${Object.entries(previewData.profile).map(([k,v])=>`<div class="backup-field"><label class="check-label"><input type="checkbox" class="backup-profile" value="${esc(k)}">${t(k)}</label><small>${t('current')}</small><pre>${esc(JSON.stringify(v.current))}</pre><small>${t('archive')}</small><pre>${esc(JSON.stringify(v.archive))}</pre></div>`).join('')}<h3>${t('missing')}</h3>${previewData.missing.map(e=>`<label class="check-label"><input type="checkbox" class="backup-missing" value="${e.id}">${esc(e.data.title)} · ${esc(e.data.start)}</label>`).join('')}</div>${button('apply-backup',t('applySelected'),'primary full')}</div>`}
+ if(previewData){html+=`<div class="card"><h2>${t('archivePreview')}</h2><p class="muted">${t('archiveInfo')}</p><div class="scrollbox"><h3>${t('categories')}</h3>${previewData.categories.map(c=>`<label class="check-label"><input class="backup-category" type="checkbox" value="${c.id}">${esc(c.data.name)}</label>`).join('')}<h3>${t('plans')}</h3>${(previewData.plans||[]).map(p=>`<label class="check-label"><input type="checkbox" class="backup-plan" value="${esc(p.id)}">${esc(p.data.title)} · ${p.owner_id===null?t('planBoth'):t('planMine')}</label>`).join('')}<h3>${t('smartRules')}</h3>${(previewData.smart_rules||[]).map(r=>`<label class="check-label"><input type="checkbox" class="backup-smart-rule" value="${esc(r.id)}">${esc(r.data.match)}</label>`).join('')}<h3>${t('differences')}</h3>${previewData.changes.map(e=>`<div>${Object.entries(e.fields).map(([k,v])=>`<div class="backup-field"><label class="check-label"><input type="checkbox" class="backup-field-choice" data-id="${e.id}" data-revision="${e.revision}" data-occ="${esc(e.occurrence||'')}" value="${k}">${t(k)}</label><small>${t('current')}</small><pre>${esc(JSON.stringify(v.current))}</pre><small>${t('archive')}</small><pre>${esc(JSON.stringify(v.archive))}</pre></div>`).join('')}</div>`).join('')||`<p class="muted">${t('noDifferences')}</p>`}<h3>${t('recurrenceExceptions')}</h3>${previewData.override_changes.map(e=>`<div class="backup-field"><p>${esc(e.occurrence)}</p>${Object.entries(e.fields).map(([k,v])=>`<label class="check-label"><input type="checkbox" class="backup-override" data-id="${e.id}" data-occ="${esc(e.occurrence)}" data-revision="${e.revision}" value="${esc(k)}">${t(k)}</label><small>${t('current')}</small><pre>${esc(JSON.stringify(v.current))}</pre><small>${t('archive')}</small><pre>${esc(JSON.stringify(v.archive))}</pre>`).join('')}</div>`).join('')}<h3>${t('pair_profile')}</h3>${Object.entries(previewData.pair_profile||{}).map(([k,v])=>`<div class="backup-field"><label class="check-label"><input type="checkbox" class="backup-pair-profile" value="${esc(k)}">${t(k==='name'?'pairName':k==='avatar'?'pairAvatar':k)}</label><small>${t('current')}</small><pre>${esc(k==='avatar'?(v.current?'●':'—'):JSON.stringify(v.current))}</pre><small>${t('archive')}</small><pre>${esc(k==='avatar'?(v.archive?'●':'—'):JSON.stringify(v.archive))}</pre></div>`).join('')}<h3>${t('mySettings')}</h3>${Object.entries(previewData.profile).map(([k,v])=>`<div class="backup-field"><label class="check-label"><input type="checkbox" class="backup-profile" value="${esc(k)}">${t(k)}</label><small>${t('current')}</small><pre>${esc(JSON.stringify(v.current))}</pre><small>${t('archive')}</small><pre>${esc(JSON.stringify(v.archive))}</pre></div>`).join('')}<h3>${t('missing')}</h3>${previewData.missing.map(e=>`<label class="check-label"><input type="checkbox" class="backup-missing" value="${e.id}">${esc(e.data.title)} · ${esc(e.data.start)}</label>`).join('')}</div>${button('apply-backup',t('applySelected'),'primary full')}</div>`}
  return html;
 }
 async function refresh(){state=await api('state');await loadData();render()}
 function activeNavigation(){return tab==='calendar'?view:tab}
 function navigationTarget(action){return {date:action.date??(action.type==='move'?CalendarNavigation.shift(selected,view,action.direction):selected),mode:action.type==='view'?action.view:view,tab:action.type==='tab'?action.tab:'calendar'}}
 function atCalendarTarget(target,rows,fn){
- const old={selected,view,events,monthWindow,tab,categories,systemStatus};monthWindow=[...monthWindow];
- try{selected=target.date;view=target.mode;tab=target.tab||'calendar';if(rows){if(tab==='calendar')events=rows;else if(tab==='categories')categories=rows;else systemStatus=rows}return fn()}
- finally{selected=old.selected;view=old.view;events=old.events;monthWindow=old.monthWindow;tab=old.tab;categories=old.categories;systemStatus=old.systemStatus}
+ const old={selected,view,events,plans,monthWindow,tab,categories,systemStatus};monthWindow=[...monthWindow];
+ try{selected=target.date;view=target.mode;tab=target.tab||'calendar';if(rows){if(tab==='calendar'){events=rows;plans=rows.planRows||[]}else if(tab==='plans')plans=rows;else if(tab==='categories')categories=rows;else systemStatus=rows}return fn()}
+ finally{selected=old.selected;view=old.view;events=old.events;plans=old.plans;monthWindow=old.monthWindow;tab=old.tab;categories=old.categories;systemStatus=old.systemStatus}
 }
 function navigationEntry(target){
  if(target.tab&&target.tab!=='calendar'){
   const key='tab:'+target.tab;if(navigationCache.has(key))return navigationCache.get(key);
-  const entry={rows:null,promise:null};entry.promise=api(target.tab==='categories'?'categories':'system-status').then(rows=>{entry.rows=rows;return rows}).catch(error=>{navigationCache.delete(key);throw error});entry.promise.catch(()=>{});navigationCache.set(key,entry);while(navigationCache.size>12)navigationCache.delete(navigationCache.keys().next().value);return entry;
+  const entry={rows:null,promise:null};entry.promise=api(target.tab==='categories'?'categories':target.tab==='plans'?'plans?'+new URLSearchParams({owner:planFilter,q:planQuery}):'system-status').then(rows=>{entry.rows=rows;return rows}).catch(error=>{navigationCache.delete(key);throw error});entry.promise.catch(()=>{});navigationCache.set(key,entry);while(navigationCache.size>12)navigationCache.delete(navigationCache.keys().next().value);return entry;
  }
  const params=atCalendarTarget(target,null,()=>{
   const days=calendarRange();
@@ -596,7 +603,7 @@ function navigationEntry(target){
  const key=params.toString();
  if(navigationCache.has(key))return navigationCache.get(key);
  const entry={rows:null,promise:null};
- entry.promise=api('events?'+params).then(rows=>{entry.rows=rows;return rows}).catch(error=>{if(navigationCache.get(key)===entry)navigationCache.delete(key);throw error});
+ entry.promise=Promise.all([api('events?'+params),target.mode==='day'?api('plans?'+new URLSearchParams({day:target.date})):Promise.resolve([])]).then(([rows,planRows])=>{rows.planRows=planRows;entry.rows=rows;return rows}).catch(error=>{if(navigationCache.get(key)===entry)navigationCache.delete(key);throw error});
  // Speculative requests may fail; the navigation path still reports a real failure.
  entry.promise.catch(()=>{});navigationCache.set(key,entry);
  while(navigationCache.size>12)navigationCache.delete(navigationCache.keys().next().value);
@@ -613,7 +620,7 @@ function carriedTimelineTop(action){return action.type==='move'&&view!=='month'?
 function navigationPage(target,rows,top){
  const node=document.createElement('div'),fromTab=tab;node.className='calendar-motion-page';if(top!==undefined)node.dataset.timelineTop=top;node.dataset.view=target.tab==='calendar'?target.mode:target.tab;node.navigationKey=JSON.stringify(target);node.navigationRows=rows;
  // The toolbar stays outside the moving page, except when arriving from another tab.
- node.innerHTML=atCalendarTarget(target,rows||(target.tab==='calendar'?[]:null),()=>tab==='calendar'?(fromTab==='calendar'?'':calendarToolbar())+calendarPage():`<div class="navigation-content">${tab==='categories'?categoriesPage():settingsPage()}</div>`);paint(node);positionTimeline(node);if(top!==undefined){const el=$('.timeline',node);if(el)new ResizeObserver((_,observer)=>{if(!el.clientHeight)return;observer.disconnect();positionTimeline(node)}).observe(el)}requestAnimationFrame(()=>{positionTimeline(node);node.dataset.timelineScroll=$('.timeline',node)?.scrollTop||0;const el=$('.month-scroll',node);if(el)positionMonths(el)});
+ node.innerHTML=atCalendarTarget(target,rows||(target.tab==='calendar'?[]:null),()=>tab==='calendar'?(fromTab==='calendar'?'':calendarToolbar())+calendarPage():`<div class="navigation-content">${tab==='categories'?categoriesPage():tab==='plans'?PlanUI.page():settingsPage()}</div>`);paint(node);positionTimeline(node);if(top!==undefined){const el=$('.timeline',node);if(el)new ResizeObserver((_,observer)=>{if(!el.clientHeight)return;observer.disconnect();positionTimeline(node)}).observe(el)}requestAnimationFrame(()=>{positionTimeline(node);node.dataset.timelineScroll=$('.timeline',node)?.scrollTop||0;const el=$('.month-scroll',node);if(el)positionMonths(el)});
  if(!rows){const loading=document.createElement('span');loading.className='calendar-preview-loading';loading.textContent=t('loading');node.append(loading)}
  return node;
 }
@@ -634,7 +641,7 @@ async function navigateSmoothly(action,motion){
  const target=navigationTarget(action),rows=await navigationEntry(target).promise;
  const ready=action.type==='view'?api('settings','PATCH',{view:target.mode}):Promise.resolve();
  const keep=tab==='calendar'&&target.tab==='calendar',key=JSON.stringify(target),top=carriedTimelineTop(action);
- const commit=live=>{selected=target.date;view=target.mode;tab=target.tab;state.me.view=view;if(tab==='calendar'){events=rows;if(view==='month'&&state.me.month_layout==='scroll')ensureMonthWindow()}else if(tab==='categories')categories=rows;else systemStatus=rows;if(live)adoptCalendarPage(live);else render();warmNavigation()};
+ const commit=live=>{selected=target.date;view=target.mode;tab=target.tab;state.me.view=view;if(tab==='calendar'){events=rows;plans=rows.planRows||[];if(view==='month'&&state.me.month_layout==='scroll')ensureMonthWindow()}else if(tab==='categories')categories=rows;else if(tab==='plans')plans=rows;else systemStatus=rows;if(live)adoptCalendarPage(live);else render();warmNavigation()};
  // A preview already on screen for this target becomes the live page instead of being rebuilt.
  const build=preview=>preview?.navigationKey===key&&preview.navigationRows===rows?preview:navigationPage(target,rows,top);
  if(motion)await motion.finish(action,build,commit,ready,keep);else{await ready;commit()}
@@ -648,22 +655,23 @@ function adoptCalendarPage(live){
  if(!query){positionTimeline(live);mountMonthScroll()}
 }
 async function loadData(poll=false){
- const version=++fetchVersion,print=()=>JSON.stringify([categories,events,systemStatus,providerStatuses]),before=poll?print():'';if(!poll)navigationCache.clear();
+ const version=++fetchVersion,print=()=>JSON.stringify([categories,events,plans,planTrash,systemStatus,providerStatuses]),before=poll?print():'';if(!poll)navigationCache.clear();
  const done=()=>{if(!poll)return true;const changed=print()!==before;if(changed)navigationCache.clear();return changed};
  if(!state.calendar?.active||state.calendar.state!=='active')return done();
- if(page==='form'||page==='detail'||(page==='google'||page==='icloud'))return done();
+ if(page==='plan-form'||page==='plan-detail'||page==='form'||page==='detail'||(page==='google'||page==='icloud'))return done();
  const nextCategories=await api('categories');if(version!==fetchVersion)return false;categories=nextCategories;
- if(page==='trash'){const result=await api('events?trash=true');if(version!==fetchVersion)return false;events=result;return done()}
+ if(page==='trash'){const result=await api('events?trash=true');if(version!==fetchVersion)return false;events=result;planTrash=await api('plans?trash=true');if(version!==fetchVersion)return false;return done()}
  if(tab==='settings'&&page==='main'){
   const results=await Promise.allSettled([api('system-status'),api('google'),api('icloud')]);
   if(version!==fetchVersion)return false;
   systemStatus=results[0].status==='fulfilled'?results[0].value:null;
   for(const [i,key] of ['google','icloud'].entries())providerStatuses[key]=results[i+1].status==='fulfilled'?results[i+1].value:null;
  }
+ if(tab==='plans'&&page==='main'){const result=await api('plans?'+new URLSearchParams({owner:planFilter,q:planQuery}));if(version!==fetchVersion)return false;plans=result;return done()}
  if(tab!=='calendar'||page==='backup')return done();
  const days=calendarRange();
  const params=new URLSearchParams({start:addDays(days[0],-1),end:addDays(days.at(-1),2),q:query,...filter});
- const result=await api('events?'+params);if(version!==fetchVersion)return done();events=result;
+ const [result,planRows]=await Promise.all([api('events?'+params),view==='day'&&!showSearch?api('plans?'+new URLSearchParams({day:selected})):Promise.resolve([])]);if(version!==fetchVersion)return false;result.planRows=planRows;events=result;plans=planRows;
  if(poll&&!done())return false;
  if(!query)navigationCache.set(params.toString(),{rows:result,promise:Promise.resolve(result)});warmNavigation();return true;
 }
@@ -772,7 +780,7 @@ const actions={
  'add-reminder':el=>{if(el.dataset.scope!=='event')return;captureForm();const values=formEvent.reminders[state.me.id];if(values.length>=3)return;formEvent.reminders[state.me.id]=[...values,reminderPresets.find(n=>!values.includes(n))];render()},
  'touchbar':()=>{page='touchbar';render()},
  'back-to-settings':async()=>{tab='settings';page='main';await loadData();render()},
- 'touchbar-move':el=>{const items=[...touchBarItems()],i=items.indexOf(el.dataset.item),j=i+Number(el.dataset.direction);if(i<0||j<0||j>=items.length-1)return;[items[i],items[j]]=[items[j],items[i]];return saveTouchBar(items)},
+ 'touchbar-move':el=>{const items=[...touchBarItems()],i=items.indexOf(el.dataset.item),j=i+Number(el.dataset.direction);if(i<0||i>=items.length-2||j<0||j>=items.length-2)return;[items[i],items[j]]=[items[j],items[i]];return saveTouchBar(items)},
  'nav-view':async el=>{if(tab==='calendar'&&page==='main'&&!showSearch){if(view!==el.dataset.view)await navigateSmoothly({type:'view',view:el.dataset.view},CalendarNavigation.motion({preview:navigationPreview}));return}tab='calendar';page='main';showSearch=false;query='';await changeView(el.dataset.view)},
  'tab':async el=>{tab=el.dataset.tab;page='main';showSearch=false;query='';await loadData();render()},
  'view':el=>el.dataset.view===view?undefined:navigateSmoothly({type:'view',view:el.dataset.view},CalendarNavigation.motion({preview:navigationPreview})),
@@ -812,7 +820,7 @@ const actions={
  'backup':()=>{page='backup';previewData=null;archiveData=null;render()},
  'download-zip':()=>download('backup.zip','our-calendar.zip'),'download-ics':()=>download('calendar.ics','our-calendar.ics'),
  'preview-backup':async()=>{archiveData=await fileBase64('#archive-file');previewData=await api('backup/preview','POST',{archive:archiveData});render()},
- 'apply-backup':async()=>{const byId={};$$('.backup-field-choice:checked').forEach(x=>{const e=byId[x.dataset.id]||{id:x.dataset.id,revision:Number(x.dataset.revision),fields:[]};e.fields.push(x.value);byId[e.id]=e});const ovs={};$$('.backup-override:checked').forEach(x=>{const key=x.dataset.id+'|'+x.dataset.occ;const value=ovs[key]||{id:x.dataset.id,occurrence:x.dataset.occ,revision:Number(x.dataset.revision),fields:[]};value.fields.push(x.value);ovs[key]=value});await api('backup/apply','POST',{archive:archiveData,preview_id:previewData.preview_id,override_selections:Object.values(ovs),profile_fields:$$('.backup-profile:checked').map(x=>x.value),previewed:true,selections:Object.values(byId),missing_ids:$$('.backup-missing:checked').map(x=>x.value),category_ids:$$('.backup-category:checked').map(x=>x.value),smart_rule_ids:$$('.backup-smart-rule:checked').map(x=>x.value),pair_profile_fields:$$('.backup-pair-profile:checked').map(x=>x.value)});previewData=null;await refresh();toast(t('restored'))},
+ 'apply-backup':async()=>{const byId={};$$('.backup-field-choice:checked').forEach(x=>{const e=byId[x.dataset.id]||{id:x.dataset.id,revision:Number(x.dataset.revision),fields:[]};e.fields.push(x.value);byId[e.id]=e});const ovs={};$$('.backup-override:checked').forEach(x=>{const key=x.dataset.id+'|'+x.dataset.occ;const value=ovs[key]||{id:x.dataset.id,occurrence:x.dataset.occ,revision:Number(x.dataset.revision),fields:[]};value.fields.push(x.value);ovs[key]=value});await api('backup/apply','POST',{archive:archiveData,preview_id:previewData.preview_id,override_selections:Object.values(ovs),profile_fields:$$('.backup-profile:checked').map(x=>x.value),previewed:true,selections:Object.values(byId),missing_ids:$$('.backup-missing:checked').map(x=>x.value),category_ids:$$('.backup-category:checked').map(x=>x.value),smart_rule_ids:$$('.backup-smart-rule:checked').map(x=>x.value),pair_profile_fields:$$('.backup-pair-profile:checked').map(x=>x.value),plan_ids:$$('.backup-plan:checked').map(x=>x.value)});previewData=null;await refresh();toast(t('restored'))},
  'approve-deletion':async()=>{if(await confirmDialog(t('deleteCalendar'),t('deleteHelp'))){await api('calendar/deletion','POST',{action:'approve'});await refresh()}},
  'reject-deletion':async()=>{await api('calendar/deletion','POST',{action:'reject'});await refresh()},
  'cancel-deletion':async()=>{await api('calendar/deletion','POST',{action:'cancel'});await refresh()},
@@ -859,7 +867,7 @@ $('#app').addEventListener('click',async e=>{const el=e.target.closest('[data-ac
 $('#app').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.day')){e.preventDefault();e.target.click()}});
 $('#app').addEventListener('submit',async e=>{if(e.target.id==='event-form'){e.preventDefault();if(busy)return;busy=true;e.target.classList.add('busy');try{await saveForm()}finally{busy=false;$('#event-form')?.classList.remove('busy')}}});
 $('#app').addEventListener('change',async e=>{const el=e.target;try{
- if(el.name==='touchbar-item'){if(busy){render();return}busy=true;try{const items=touchBarItems().filter(id=>id!=='settings'&&id!==el.value);if(el.checked)items.push(el.value);await saveTouchBar([...items,'settings'])}catch(error){render();throw error}finally{busy=false}return}
+ if(el.name==='touchbar-item'){if(busy){render();return}busy=true;try{const items=touchBarItems().filter(id=>!['plans','settings'].includes(id)&&id!==el.value);if(el.checked)items.push(el.value);await saveTouchBar([...items,'plans','settings'])}catch(error){render();throw error}finally{busy=false}return}
  if(el.id==='demo-user'){await login(el.value);return}
  if(el.name==='start'){
   const previous={...formEvent};captureForm();
@@ -895,6 +903,7 @@ $('#app').addEventListener('input',e=>{if(e.target.id==='search'){query=e.target
 async function login(demoUser='1'){
  const response=await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg.demo?{demo_user:demoUser}:{init_data:tg?.initData||''})});
  const result=await response.json();if(!response.ok)throw new Error(t(result.error));token=result.token;state=result.state;
+ plans=[];planTrash=[];currentPlan=null;planForm=null;planReturn=null;planFilter='';planQuery='';navigationCache.clear();
  selected=isoDay();view='day';monthWindow=[];filter={owner:'',category:'',status:''};query='';page='main';tab='calendar';
  // A signed Telegram start_param is used only as an invite token, never as identity.
  const start=tg?.initDataUnsafe?.start_param;
@@ -906,7 +915,7 @@ async function login(demoUser='1'){
   if(device)state=await api('settings','PATCH',{timezone:device,timezone_mode:'auto'});
   sessionStorage.setItem('timezone_initialized_'+state.me.id,'1');
  }
- await loadData();render();if(start==='google'){await openGoogleImports();return}await openLinkedEvent();
+ await loadData();render();if(start==='google'){await openGoogleImports();return}await openLinkedEvent();await PlanUI.link();
 }
 async function boot(){
  try{tg?.ready();tg?.expand();if(tg?.isVersionAtLeast?.('7.7'))tg.disableVerticalSwipes?.();cfg=await(await fetch('/api/config')).json();if(!cfg.demo&&!tg?.initData){$('#app').innerHTML=`<div class="splash"><div class="brand-mark">oc</div><h1>Our Calendar</h1><p>${t('telegramOnly')}</p></div>`;return}await login()}
@@ -914,6 +923,7 @@ async function boot(){
 }
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',applyTheme);
 window.addEventListener('focus',async()=>{if(token&&!busy&&!calendarSwipe.active()&&!calendarTouch.active()){try{if(page==='google'){await refreshGoogleStatus()}else if(!await openLinkedEvent()&&page==='main')await refresh()}catch{}}});
+PlanUI.install();
 boot();
 
 let touchesDown=0,lastScrollAt=-1e9,pollRenderPending=false;
@@ -936,7 +946,7 @@ setInterval(async()=>{
    pollRenderPending=false;render();
    if(timelineScroll!==undefined&&$('.timeline'))$('.timeline').scrollTop=timelineScroll;
    window.scrollTo(0,scroll);
-  }else if(page==='detail'&&(['pending','failed'].includes(currentEvent?.translation_status?.state)||['pending','running','retry_wait'].includes(currentEvent?.smart_status?.state)))await openEvent(currentEvent.id,currentEvent.occurrence);
+  }else if(page==='plan-detail'){const id=currentPlan.id,value=await api('plans/'+id);if(!blocked()&&page==='plan-detail'&&currentPlan?.id===id){currentPlan=value;render()}}else if(page==='detail'&&(['pending','failed'].includes(currentEvent?.translation_status?.state)||['pending','running','retry_wait'].includes(currentEvent?.smart_status?.state)))await openEvent(currentEvent.id,currentEvent.occurrence);
  }catch(_){}
 },15000);
 

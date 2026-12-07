@@ -21,6 +21,7 @@ jobs:
       - run: python -m pytest -q
       - run: python -m compileall -q app scripts
       - run: node --check web/event-owners.js
+      - run: node --check web/plans.js
       - run: node --check web/app.js
       - run: node --check web/settings.js
       - run: node --check web/smart-events.js
@@ -35,6 +36,7 @@ jobs:
       - run: node --test tests/*.test.cjs
       - run: npm install --no-save playwright@1.56.0
       - run: npx playwright install --with-deps chromium
+      - run: node tests/browser-plans.cjs
       - run: node tests/browser-calendar-transition-races.cjs
       - run: node tests/browser-google-import.cjs
       - run: node tests/browser-smart-events.cjs

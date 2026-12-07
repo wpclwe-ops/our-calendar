@@ -150,6 +150,26 @@ CREATE TABLE IF NOT EXISTS icloud_links(
  UNIQUE(source_id,remote_id)
 );
 CREATE INDEX IF NOT EXISTS icloud_links_event ON icloud_links(event_id);
+CREATE TABLE IF NOT EXISTS plans(
+ id TEXT PRIMARY KEY, calendar_id TEXT NOT NULL REFERENCES calendars(id) ON DELETE CASCADE,
+ creator_id TEXT NOT NULL, owner_id TEXT, revision INTEGER NOT NULL DEFAULT 1,
+ audience_version INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL, deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS plans_access ON plans(calendar_id,owner_id,deleted_at);
+CREATE TABLE IF NOT EXISTS plan_reminders(
+ plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE, user_id TEXT NOT NULL,
+ due TEXT NOT NULL, timezone TEXT NOT NULL, local_time TEXT NOT NULL, fold INTEGER,
+ generation TEXT NOT NULL, PRIMARY KEY(plan_id,user_id)
+);
+CREATE TABLE IF NOT EXISTS plan_jobs(
+ plan_id TEXT PRIMARY KEY REFERENCES plans(id) ON DELETE CASCADE,
+ generation TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
+ next_at TEXT NOT NULL,error TEXT
+);
+CREATE TABLE IF NOT EXISTS plan_tombstones(
+ id TEXT PRIMARY KEY,calendar_id TEXT NOT NULL REFERENCES calendars(id) ON DELETE CASCADE,
+ creator_id TEXT NOT NULL,owner_id TEXT
+);
 '''
 
 class Database:
@@ -192,6 +212,7 @@ class Database:
                                     ('auth_checked_at',"TEXT NOT NULL DEFAULT ''")):
                 if name not in columns:c.execute(f'ALTER TABLE icloud_accounts ADD COLUMN {name} {definition}')
             c.execute('INSERT OR IGNORE INTO schema_version VALUES(5)')
+            c.execute('INSERT OR IGNORE INTO schema_version VALUES(6)')
 
     def connect(self):
         c = sqlite3.connect(self.path, timeout=30, isolation_level=None)

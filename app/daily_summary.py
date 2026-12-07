@@ -145,5 +145,10 @@ class DailySummaries:
                 incomplete = True
                 log.warning('Daily summary could not expand an event')
         events.sort(key=lambda e: (not e['all_day'], e.get('start_utc', e['start']), e['id'], e['occurrence']))
-        payload.update(chunks=message_chunks(day, person, people, events, incomplete), next_part=0)
+        from .plans import Plans
+        plans=Plans(self.service).listing(person['id'],c=c)
+        chunks=message_chunks(day, person, people, events, incomplete)
+        plan_ids=[p['id'] for p in plans if not p['completed'] and (p['overdue'] or p['display_date']==day.isoformat())]
+        chunks += [{'plan_ids':plan_ids[i:i+4]} for i in range(0,len(plan_ids),4)]
+        payload.update(chunks=chunks, next_part=0)
         return payload
