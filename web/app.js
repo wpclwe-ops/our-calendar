@@ -89,7 +89,7 @@ Object.assign(icons,{weekThree:'<rect x="3" y="3" width="18" height="18" rx="2"/
 const weekLayout=()=>state?.me?.week_layout||'agenda';
 const weekLayoutLabel=layout=>t({agenda:'weekAgenda',three:'weekThree',seven:'weekSeven'}[layout]);
 const radioSegment=(name,items,value)=>`<div class="segment radio-segment" role="group" aria-label="${esc(t(({category_id:'category','filter-category':'category','filter-owner':'owner','filter-status':'status','event-status':'status'}[name]||name)))}">${items.map(([v,l])=>`<label><input type="radio" name="${name}" value="${esc(v)}" ${v===value?'checked':''}><span>${esc(l)}</span></label>`).join('')}</div>`;
-let plans=[],planTrash=[],currentPlan=null,planForm=null,planReturn=null,planFilter='',planQuery='',planCompletedOpen=false;
+let plans=[],planTrash=[],currentPlan=null,planForm=null,planReturn=null,planFilter='',planQuery='',planCompletedOpen=false,planFiltersOpen=false;
 Object.assign(words.ru,PlanUI.words.ru);Object.assign(words.en,PlanUI.words.en);
 icons.plans='<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/>';
 let state=null,cfg={},events=[],categories=[],tab='calendar',page='main',selected='',view='day',query='',showSearch=false,showFilters=false;
@@ -204,7 +204,7 @@ function header(){
  return `<header class="header ${tg?.initData&&!sub?'telegram-native':''}"><div class="header-side">${left}</div><div class="header-title">${form?t(currentEvent?'editEvent':'newEvent'):'Our Calendar'}${!form?'<small>mini app</small>':''}</div><div class="header-side right">${right}</div></header>`;
 }
 function touchBarItems(){const items=state.me.touch_bar||['day','month','settings'];return [...items.filter(v=>!['plans','settings'].includes(v)),'plans','settings']}
-function navigation(){return `<nav class="bottom-nav" aria-label="${esc(t('calendar'))}">${touchBarItems().map(id=>{const mode=['day','week','month'].includes(id),active=mode?tab==='calendar'&&view===id:tab===id;return `<button type="button" data-action="${mode?'nav-view':'tab'}" ${mode?`data-view="${id}"`:`data-tab="${id}"`} class="${active?'active':''}" ${active?'aria-current="page"':''}><span class="touchbar-content">${icon(id==='day'?'sun':id==='week'||id==='month'?'calendar':id)}<span>${t(id)}</span></span></button>`}).join('')}</nav>`}
+function navigation(){return `<nav class="bottom-nav" aria-label="${esc(t('calendar'))}" data-count="${touchBarItems().length}">${touchBarItems().map(id=>{const mode=['day','week','month'].includes(id),active=mode?tab==='calendar'&&view===id:tab===id;return `<button type="button" data-action="${mode?'nav-view':'tab'}" ${mode?`data-view="${id}"`:`data-tab="${id}"`} aria-label="${esc(t(id))}" class="${active?'active':''}" ${active?'aria-current="page"':''}><span class="touchbar-content">${icon(id==='day'?'sun':id==='week'||id==='month'?'calendar':id)}<span>${t(id)}</span></span></button>`}).join('')}</nav>`}
 function touchBarPage(){
  const items=touchBarItems(),available=['day','week','month','categories'].filter(id=>!items.includes(id));
  return `<h1>${t('touchBar')}</h1><p class="privacy">${t('touchBarHelp')}</p><section class="form-group touchbar-editor">${[...items,...available].map(id=>{const index=items.indexOf(id),fixed=['plans','settings'].includes(id),checked=index>=0;return `<div class="touchbar-row" data-item="${id}"><label><input type="checkbox" name="touchbar-item" value="${id}" ${checked?'checked':''} ${fixed?'disabled':''}>${t(id)}${fixed?`<small>${t('alwaysVisible')}</small>`:''}</label>${checked&&!fixed?`<button type="button" class="touchbar-handle icon" data-drag="${id}" aria-label="${esc(t(id))}" title="${esc(t('touchBarHelp'))}">☰</button>${button('touchbar-move',icon('prev'),'icon',`data-item="${id}" data-direction="-1" aria-label="${t('moveUp')}" ${index===0?'disabled':''}`)}${button('touchbar-move',icon('next'),'icon',`data-item="${id}" data-direction="1" aria-label="${t('moveDown')}" ${index===items.length-3?'disabled':''}`)}`:''}</div>`}).join('')}</section>`;
@@ -260,7 +260,7 @@ function render(){
  document.body.dataset.page=page;document.body.dataset.tab=tab;document.body.classList.toggle('calendar-screen',Boolean(active&&tab==='calendar'&&page==='main'&&!showSearch));
  const mainNavigation=active&&page==='main'&&!showSearch;
  const content=mainNavigation?`${tab==='calendar'?calendarToolbar():''}<div class="calendar-motion-viewport"><div class="calendar-motion-page" data-view="${activeNavigation()}">${tab==='calendar'?html:`<div class="navigation-content">${html}</div>`}</div></div>`:html;
- $('#app').innerHTML=demo()+`<main class="shell ${page==='main'?'main-screen':'sub-screen'} ${mainNavigation?(tab==='calendar'?'calendar-shell':'navigation-shell'):''}">${header()}${content}</main>`+(active&&page==='main'?navigation():'')+(active&&tab==='calendar'&&page==='main'&&!showSearch?`<div class="calendar-actions">${button('today',t('today'),'today-btn')}${button('new',icon('plus'),'fab','aria-label="'+t('newEvent')+'"')}</div>`:'');
+ $('#app').innerHTML=demo()+`<main class="shell ${page==='main'?'main-screen':'sub-screen'} ${mainNavigation?(tab==='calendar'?'calendar-shell':'navigation-shell'):''}">${header()}${content}</main>`+(active&&page==='main'?navigation():'')+(mainNavigation?creationActions():'');
  paint();
  if(page==='form'||page==='detail')$$('#event-form [data-panel],.event-detail [data-panel]').forEach(el=>{if(Object.hasOwn(formPanels,el.dataset.panel))el.open=formPanels[el.dataset.panel]});
  const agenda=$('.month-with-agenda,.day-checklist');if(agendaPosition&&agenda?.dataset.date===agendaPosition.day)agenda.scrollTop=agendaPosition.top;
@@ -279,6 +279,12 @@ function filterDialog(){
  el.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close()}if(e.key==='Tab'){const controls=$$('button,select',el),first=controls[0],last=controls.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}});
  $('form',el).addEventListener('submit',async e=>{e.preventDefault();if(busy)return;busy=true;const previous={...filter};try{const data=new FormData(e.target);filter={owner:data.get('filter-owner'),category:data.get('filter-category'),status:data.get('filter-status')};await loadData();render();close()}catch(error){filter=previous;toast(error.message)}finally{busy=false}});
  document.body.append(el);showFilters=true;$('[data-close]',el).focus();
+}
+function creationActions(){
+ const create={calendar:['new','newEvent'],plans:['plan-new','newPlan'],categories:['new-category','newCategory']}[tab];
+ if(!create)return '';
+ const [action,label]=create;
+ return `<div class="calendar-actions">${tab==='calendar'?button('today',t('today'),'today-btn'):''}${button(action,icon('plus'),'fab',`aria-label="${esc(t(label))}"`)}</div>`;
 }
 function calendarToolbar(){
  const week=view==='week'?CalendarNavigation.weekHeading(selected,state.me.language):null;
@@ -558,7 +564,7 @@ function eventStatusDialog(){
  el.addEventListener('click',async event=>{const target=event.target.closest('[data-action]');if(!target||busy)return;if(target.dataset.action==='close-status-options'){el.remove();return}if(target.dataset.action!=='choose-event-status')return;busy=true;try{await changeEventStatus(e,target.dataset.status);el.remove();await openEvent(e.id,e.occurrence)}catch(error){toast(error.message)}finally{busy=false}});
  document.body.append(el);el.querySelector('button:not([disabled])')?.focus();
 }
-function categoriesPage(){return `<div class="category-navigation">${button('back-to-settings',`${icon('prev')}${t('backToSettings')}`,'category-back')}</div><div class="page-title-row"><h1>${t('categories')}</h1>${button('new-category','+ '+t('newCategory'),'text-button')}</div><div class="categories-grid form-group">${categories.map(c=>`<button class="category-card" type="button" data-action="edit-category" data-id="${c.id}"><span class="dot" data-bg="${c.color}"></span><span class="grow">${esc(catName(c.id))}<small>${t('sharedCategories')}</small></span>${icon('next')}</button>`).join('')}</div>${!categories.length?empty():''}`}
+function categoriesPage(){return `<div class="category-navigation">${button('back-to-settings',`${icon('prev')}${t('backToSettings')}`,'category-back')}</div><div class="page-title-row"><h1>${t('categories')}</h1></div><div class="categories-grid form-group">${categories.map(c=>`<button class="category-card" type="button" data-action="edit-category" data-id="${c.id}"><span class="dot" data-bg="${c.color}"></span><span class="grow">${esc(catName(c.id))}<small>${t('sharedCategories')}</small></span>${icon('next')}</button>`).join('')}</div>${!categories.length?empty():''}`}
 function statusSection(){
  if(!systemStatus)return '';
  const status=systemStatus,b=status.backup;const backupText=b.state==='ready'?t('backupReady'):b.state==='pending'?t('backupPending'):b.state==='not_configured'?t('backupUnavailable'):t('serviceDelayed');
@@ -903,7 +909,7 @@ $('#app').addEventListener('input',e=>{if(e.target.id==='search'){query=e.target
 async function login(demoUser='1'){
  const response=await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg.demo?{demo_user:demoUser}:{init_data:tg?.initData||''})});
  const result=await response.json();if(!response.ok)throw new Error(t(result.error));token=result.token;state=result.state;
- plans=[];planTrash=[];currentPlan=null;planForm=null;planReturn=null;planFilter='';planQuery='';navigationCache.clear();
+ plans=[];planTrash=[];currentPlan=null;planForm=null;planReturn=null;planFilter='';planQuery='';planFiltersOpen=false;navigationCache.clear();
  selected=isoDay();view='day';monthWindow=[];filter={owner:'',category:'',status:''};query='';page='main';tab='calendar';
  // A signed Telegram start_param is used only as an invite token, never as identity.
  const start=tg?.initDataUnsafe?.start_param;

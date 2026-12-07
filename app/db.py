@@ -213,6 +213,16 @@ class Database:
                 if name not in columns:c.execute(f'ALTER TABLE icloud_accounts ADD COLUMN {name} {definition}')
             c.execute('INSERT OR IGNORE INTO schema_version VALUES(5)')
             c.execute('INSERT OR IGNORE INTO schema_version VALUES(6)')
+            # Categories move to Settings once. Users can add the shortcut back.
+            c.execute('BEGIN IMMEDIATE')
+            if not c.execute('SELECT 1 FROM schema_version WHERE version=7').fetchone():
+                c.execute("""UPDATE users SET data=json_set(data,'$.touch_bar',
+                    json((SELECT json_group_array(value) FROM (SELECT value FROM json_each(users.data,'$.touch_bar')
+                    WHERE value!='categories' ORDER BY key))))
+                    WHERE json_type(data,'$.touch_bar')='array'
+                    AND EXISTS (SELECT 1 FROM json_each(users.data,'$.touch_bar') WHERE value='categories')""")
+                c.execute('INSERT INTO schema_version VALUES(7)')
+
 
     def connect(self):
         c = sqlite3.connect(self.path, timeout=30, isolation_level=None)
