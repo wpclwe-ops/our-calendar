@@ -35,7 +35,7 @@ def create_app(config=None,start_worker=True):
         if start_worker:worker.start()
         yield
         worker.stop()
-    app=FastAPI(title='Our Calendar',version='0.10.11',lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
+    app=FastAPI(title='Our Calendar',version='0.12.0',lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
     app.state.service=service;app.state.backups=backups;app.state.worker=worker
     google=worker.google
     icloud=worker.icloud
@@ -125,7 +125,7 @@ def create_app(config=None,start_worker=True):
         result=health_status(service)
         return {k:result[k] for k in ('ready','degraded','translation','backup')}
     @app.get('/api/config')
-    def public_config():return {'demo':config.demo,'bot_username':config.bot_username,'version':'0.10.11',
+    def public_config():return {'demo':config.demo,'bot_username':config.bot_username,'version':'0.12.0',
                               'integrations':{'google':'import_only' if google.configured else 'not_configured','icloud':'import_only' if icloud.configured else 'not_configured','translation':'configured' if config.translation_url or config.openai_api_key else 'not_configured','smart_events':bool(config.openai_api_key)}}
     @app.get('/api/smart-events')
     def smart_status(request:Request):return worker.smart.status(actor(request))
@@ -284,6 +284,28 @@ def create_app(config=None,start_worker=True):
     def smart_clear_rules(request:Request):return worker.smart.clear_rules(actor(request))
     @app.post('/api/calendar/deletion')
     async def deletion(request:Request):return service.deletion(actor(request),(await body(request))['action'])
+    from .plans import Plans
+    plans=Plans(service)
+    @app.get('/api/plans')
+    def list_plans(request:Request,day:str='',owner:str='',q:str='',trash:bool=False):
+        return plans.listing(actor(request),day,owner,q,trash)
+    @app.get('/api/plans/{pid}')
+    def get_plan(request:Request,pid:str,trash:bool=False):return plans.get(actor(request),pid,trash)
+    @app.post('/api/plans')
+    async def create_plan(request:Request):return plans.save(actor(request),await body(request))
+    @app.patch('/api/plans/{pid}')
+    async def update_plan(request:Request,pid:str):
+        data=await body(request);revision=data.pop('revision',None)
+        return plans.save(actor(request),data,pid,revision)
+    @app.delete('/api/plans/{pid}')
+    async def delete_plan(request:Request,pid:str):
+        data=await body(request);require(data.get('confirmed') is True,'confirmation_required')
+        return plans.delete(actor(request),pid,data.get('revision'),permanent=data.get('permanent') is True)
+    @app.post('/api/plans/{pid}/restore')
+    async def restore_plan(request:Request,pid:str):
+        return plans.delete(actor(request),pid,(await body(request)).get('revision'),restore=True)
+    @app.post('/api/plans/{pid}/translate')
+    def translate_plan(request:Request,pid:str):return worker.plan_translations.request(actor(request),pid)
     @app.get('/api/categories')
     def categories(request:Request):return service.categories(actor(request))
     @app.post('/api/categories')
@@ -338,7 +360,7 @@ def create_app(config=None,start_worker=True):
     @app.post('/api/backup/apply')
     async def apply(request:Request):
         data=await body(request);require(data.get('previewed') is True,'preview_required')
-        return backups.apply(actor(request),archive(data),data.get('selections',[]),data.get('missing_ids',[]),data.get('category_ids',[]),preview_id=data.get('preview_id'),override_selections=data.get('override_selections',[]),profile_fields=data.get('profile_fields',[]),smart_rule_ids=data.get('smart_rule_ids',[]),pair_profile_fields=data.get('pair_profile_fields',[]))
+        return backups.apply(actor(request),archive(data),data.get('selections',[]),data.get('missing_ids',[]),data.get('category_ids',[]),preview_id=data.get('preview_id'),override_selections=data.get('override_selections',[]),profile_fields=data.get('profile_fields',[]),smart_rule_ids=data.get('smart_rule_ids',[]),pair_profile_fields=data.get('pair_profile_fields',[]),plan_ids=data.get('plan_ids',[]))
     @app.post('/api/backup/restore-deleted')
     async def restore_deleted(request:Request):return backups.request_deleted(actor(request),archive(await body(request)))
     @app.post('/api/backup/restore-deleted/{rid}')

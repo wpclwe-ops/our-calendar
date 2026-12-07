@@ -169,7 +169,7 @@ def test_archive_roundtrip_rules_and_no_api_consent(service,backup):
     data=service.get_event('1',e['id'])
     smart.edit('1',e['id'],data['revision'],short_titles={'ru':'Мой заголовок'},remember=True)
     blob=backup.export('1');archive=backup.verify(blob)
-    assert archive['schema']==2 and archive['smart_rules']
+    assert archive['schema']==3 and archive['smart_rules']
     assert archive['members']['1']['smart_events']['consent'] is False
     data=service.get_event('1',e['id']);smart.edit('1',e['id'],data['revision'],short_titles={'ru':'Новое'})
     rule=smart.status('1')['rules'][0];smart.rule('1',rule['id'],enabled=False)

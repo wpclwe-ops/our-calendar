@@ -46,7 +46,8 @@ class Backups:
             prefs={k:v for k,v in self.service.user(c,person).items() if k in PROFILE_FIELDS}
             if 'smart_events' in prefs:prefs['smart_events']={**prefs['smart_events'],'consent':False}
             return prefs
-        return {'schema':2,'calendar':{'id':cal['id'],'first_id':cal['first_id'],'second_id':cal['second_id']},
+        from .plan_archives import PlanArchives
+        return {'schema':3,'plans_actor':user_id,'plans':PlanArchives(self.service).snapshot(c,user_id,cal['id']),'calendar':{'id':cal['id'],'first_id':cal['first_id'],'second_id':cal['second_id']},
                 'pair_profile':load(cal['profile']),
                 'created_at':stamp(),
                 'smart_rules':[{'id':r['id'],'data':load(r['data'])} for r in c.execute('SELECT * FROM smart_rules WHERE calendar_id=?',(cal['id'],))],
@@ -59,7 +60,7 @@ class Backups:
     def export(self,user_id):
         with self.service.db.transaction() as c: payload=dump(self.snapshot(c,user_id)).encode()
         require(len(payload)+4096<=MAX_EXPANDED,'archive_too_large',413)
-        manifest={'schema':2,'key_id':self.key_id,'payload_sha256':hashlib.sha256(payload).hexdigest()}
+        manifest={'schema':3,'key_id':self.key_id,'payload_sha256':hashlib.sha256(payload).hexdigest()}
         signature=self.key.sign(dump(manifest).encode())
         buf=BytesIO()
         with ZipFile(buf,'w',ZIP_DEFLATED) as z:
@@ -77,7 +78,7 @@ class Backups:
                 require(z.getinfo('manifest.json').file_size<4096,'invalid_manifest')
                 manifest=load(z.read('manifest.json')); payload=z.read('calendar.json')
             signature=base64.b64decode(manifest.pop('signature'),validate=True)
-            require(manifest['schema'] in (1,2),'unsupported_archive_version')
+            require(manifest['schema'] in (1,2,3),'unsupported_archive_version')
             require(hashlib.sha256(payload).hexdigest()==manifest['payload_sha256'],'archive_integrity_failed')
             require(manifest['key_id'] in self.public_keys,'unknown_archive_signing_key')
             public=Ed25519PublicKey.from_public_bytes(base64.b64decode(self.public_keys[manifest['key_id']]))
@@ -85,7 +86,7 @@ class Backups:
             data=load(payload)
             from .preferences import validate_pair_profile,notification_offsets,daily_summary_settings
             validate_pair_profile(data.get('pair_profile',{}))
-            require(data['schema'] in (1,2),'unsupported_archive_version')
+            require(data['schema'] in (1,2,3),'unsupported_archive_version')
             cal=data['calendar']; require(cal['first_id'] in data['members'],'invalid_archive')
             require(cal['second_id'] is None or cal['second_id'] in data['members'],'invalid_archive')
             require(len({v['id'] for v in data['events']})==len(data['events']),'invalid_archive')
@@ -98,6 +99,9 @@ class Backups:
                 for key in ('notifications_enabled','reduce_transparency'):
                     if key in prefs:require(type(prefs[key]) is bool,'invalid_settings')
                 if 'timezone_mode' in prefs:require(prefs['timezone_mode'] in ('auto','manual'),'invalid_settings')
+            from .plan_archives import PlanArchives
+            PlanArchives(self.service).validate(data)
+            if data['schema']==3:require(data.get('plans_actor') in (cal['first_id'],cal['second_id']),'invalid_archive')
             return data
         except Problem: raise
         except Exception:
@@ -146,7 +150,8 @@ class Backups:
                 categories.append({**category,'current':load(current['data']) if current else None})
             current_rules={r['id']:load(r['data']) for r in c.execute('SELECT * FROM smart_rules WHERE calendar_id=?',(cal['id'],))}
             rule_changes=[{**r,'current':current_rules.get(r['id'])} for r in archive.get('smart_rules',[]) if r['data'].get('author')==user_id and current_rules.get(r['id'])!=r['data']]
-            result={'smart_rules':rule_changes,'changes':changes,'missing':missing,'override_changes':override_changes,'profile':profile,
+            from .plan_archives import PlanArchives
+            result={'plans':PlanArchives(self.service).preview(c,user_id,cal,archive),'smart_rules':rule_changes,'changes':changes,'missing':missing,'override_changes':override_changes,'profile':profile,
                     'pair_profile':pair_profile,'pair_revision':cal['profile_revision'],
                     'archive_sha256':hashlib.sha256(blob).hexdigest(),'categories':categories}
             preview_id=uid()
@@ -154,7 +159,7 @@ class Backups:
             c.execute('INSERT INTO backup_previews VALUES(?,?,?,?,?,?)',(preview_id,user_id,cal['id'],result['archive_sha256'],dump(result),stamp(utcnow()+timedelta(minutes=15))))
             return {**result,'preview_id':preview_id}
 
-    def apply(self,user_id,blob,selections,missing_ids,category_ids,preview_id=None,override_selections=None,profile_fields=None,smart_rule_ids=None,pair_profile_fields=None):
+    def apply(self,user_id,blob,selections,missing_ids,category_ids,preview_id=None,override_selections=None,profile_fields=None,smart_rule_ids=None,pair_profile_fields=None,plan_ids=None):
         archive=self.verify(blob);override_selections=override_selections or [];profile_fields=profile_fields or [];smart_rule_ids=smart_rule_ids or []
         require(all(isinstance(v,list) for v in (selections,missing_ids,category_ids,override_selections,profile_fields,smart_rule_ids)),'invalid_selection')
         pair_profile_fields=pair_profile_fields or []
@@ -277,6 +282,7 @@ class Backups:
                 if field=='smart_events':
                     prefs[field]={**prefs[field],'consent':False}
                     c.execute("UPDATE smart_jobs SET state='cancelled',generation=? WHERE calendar_id=?",(uid(),cal['id']))
+                    c.execute("UPDATE plan_jobs SET state='cancelled',generation=? WHERE plan_id IN (SELECT id FROM plans WHERE calendar_id=? AND (owner_id IS NULL OR owner_id=?))",(uid(),cal['id'],user_id))
             if profile_fields:
                 if 'default_notifications' in profile_fields:prefs['notifications_template_version']=2
                 if 'notifications_enabled' in profile_fields:prefs['reminders_enabled']=prefs['notifications_enabled']
@@ -284,15 +290,22 @@ class Backups:
                 if 'timezone' in profile_fields:prefs['timezone_initialized']=True
                 if set(profile_fields) & {'daily_summary_enabled','daily_summary_time','notifications_enabled','reminders_enabled','timezone'}:
                     self.service.rearm_daily_summary(c,user_id,prefs)
+                from .preferences import touch_bar
+                prefs['touch_bar']=touch_bar(prefs['touch_bar'])
                 prefs.pop('id');c.execute('UPDATE users SET data=? WHERE id=?',(dump(prefs),user_id))
                 c.execute("UPDATE outbox SET status='cancelled' WHERE user_id=? AND kind='reminder' AND status IN ('pending','sending')",(user_id,))
+            from .plan_archives import PlanArchives
+            PlanArchives(self.service).apply(c,user_id,cal,archive,preview,plan_ids or [])
             c.execute('DELETE FROM backup_previews WHERE id=?',(preview_id,))
             if selections or missing_ids or category_ids or override_selections or profile_fields or smart_rule_ids or pair_profile_fields:self.service.notify(c,cal['id'],user_id,'backup_restored')
         return {'ok':True}
 
     def request_deleted(self,user_id,blob):
         self.service.require_allowed_user(user_id)
-        a=self.verify(blob); cal=a['calendar']; pair=(cal['first_id'],cal['second_id'])
+        a=self.verify(blob)
+        a['plans']=[p for p in a.get('plans',[]) if p['owner_id'] in (None,user_id)]
+        a['_plans_restore_actor']=user_id
+        cal=a['calendar']; pair=(cal['first_id'],cal['second_id'])
         require(user_id in pair and all(pair),'archive_wrong_pair',403)
         require(self.service.config.demo or set(pair)==self.service.config.telegram_user_ids,
                 'archive_wrong_pair',403)
@@ -336,6 +349,10 @@ class Backups:
                 for key,value in e['overrides'].items(): c.execute('INSERT INTO overrides VALUES(?,?,?)',(e['id'],key,dump(value)))
             for rule in a.get('smart_rules',[]):
                 c.execute('INSERT INTO smart_rules VALUES(?,?,?)',(rule['id'],cal['id'],dump(rule['data'])))
+            from .plan_archives import PlanArchives
+            pa=PlanArchives(self.service);plan_actor=a.get('_plans_restore_actor',user_id)
+            plan_preview={'plans':pa.preview(c,plan_actor,cal,a)}
+            pa.apply(c,plan_actor,cal,a,plan_preview,[p['id'] for p in plan_preview['plans']])
             c.execute('DELETE FROM restore_requests WHERE id=?',(request_id,))
             for person in a['members']:
                 self.service.enqueue(c,cal['id'],person,'admin',{'action':'calendar_restored','title':'','data':{}})

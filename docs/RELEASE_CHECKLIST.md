@@ -118,3 +118,17 @@ Before merge: 301 Python tests, compileall and app.js syntax; five regression ca
   Railway SUCCESS для точного main SHA, /health 0.10.7, одну реплику и прежний /data.
 - Реальные Telegram iOS/WebKit, качество автоперевода и получение уведомлений
   на телефоне не объявлять подтверждёнными по синтетическим сценариям.
+
+
+## Plans 0.12.0 release gate
+
+- Review the independent Plans ACL, visibility transitions, ZIP v3 and old archive
+  compatibility, reference-only Telegram chunks and private processing isolation.
+- Run Python, Node and every browser scenario in CI, including browser-plans.
+- Preserve the persistent volume, signing-key registry, one process/replica and
+  successful release checkpoint. Keep the prior app commit available.
+- Offline rollback requires stopped workers and prepare_plans_rollback as
+  documented in PLANS.md; do not simply start the old worker on new queues.
+- User approval is still required for production publication of this module.
+- Record Railway success/production health and real Telegram/iPhone acceptance
+  separately; do not infer them from local tests.

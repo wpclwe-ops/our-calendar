@@ -94,7 +94,7 @@ class Service:
             lang = telegram.get('language_code', 'en').split('-')[0]
             data = {'name': telegram.get('first_name',''), 'language': lang if lang in ('ru','en') else 'en',
                     'choose_language': lang not in ('ru','en'), 'timezone': 'UTC', 'timezone_initialized': False, 'theme': 'system',
-                    'view': 'day', 'day_layout': 'timeline', 'month_layout': 'paged', 'week_layout': 'agenda', 'touch_bar': ['day','month','settings'], 'default_duration': 60, 'default_reminders': [60], 'reminders_enabled': True, 'notify_at_start': True,
+                    'view': 'day', 'day_layout': 'timeline', 'month_layout': 'paged', 'week_layout': 'agenda', 'touch_bar': ['day','month','plans','settings'], 'default_duration': 60, 'default_reminders': [60], 'reminders_enabled': True, 'notify_at_start': True,
                     'bot_can_message': False, 'delivery_error': None}
             c.execute('INSERT INTO users VALUES(?,?)', (user_id, dump(data)))
         return user_id
@@ -103,7 +103,7 @@ class Service:
         self.require_allowed_user(user_id)
         row = c.execute('SELECT data FROM users WHERE id=?', (user_id,)).fetchone()
         require(row is not None, 'unauthorized', 401)
-        prefs={'id': user_id, 'notify_at_start': True, 'day_layout': 'timeline', 'month_layout': 'paged', 'week_layout': 'agenda', 'touch_bar': ['day','month','settings'], 'default_duration': 60, **load(row['data'])}
+        prefs={'id': user_id, 'notify_at_start': True, 'day_layout': 'timeline', 'month_layout': 'paged', 'week_layout': 'agenda', 'touch_bar': ['day','month','plans','settings'], 'default_duration': 60, **load(row['data'])}
         # Older profiles could contain three defaults. Existing event reminders
         # remain untouched; only the template for newly created events is singular.
         prefs['default_reminders']=offsets(prefs.get('default_reminders',[60]))[:1]
@@ -115,6 +115,8 @@ class Service:
         prefs.setdefault('gender', 'unspecified')
         prefs.setdefault('daily_summary_enabled', False)
         prefs.setdefault('daily_summary_time', '09:00')
+        from .preferences import touch_bar
+        prefs['touch_bar']=touch_bar(prefs['touch_bar'])
         return prefs
 
     def calendar(self, c, user_id, active=True):
@@ -185,6 +187,7 @@ class Service:
             if returning:
                 require(cal['state']=='active','calendar_locked',423)
             c.execute('UPDATE members SET active=? WHERE user_id=?',(int(returning),user_id))
+            c.execute("UPDATE plan_jobs SET state='cancelled',generation=? WHERE plan_id IN (SELECT id FROM plans WHERE calendar_id=? AND (owner_id IS NULL OR owner_id=?))",(uid(),cal['id'],user_id))
             c.execute("UPDATE outbox SET status='cancelled' WHERE user_id=? AND calendar_id=? AND kind!='admin' AND status IN ('pending','sending')",(user_id,cal['id']))
             if not returning:
                 c.execute("UPDATE google_accounts SET state='disconnected',credentials=NULL,generation=generation+1 WHERE user_id=? AND calendar_id=?",(user_id,cal['id']))
@@ -231,9 +234,8 @@ class Service:
             if 'week_layout' in changes: require(changes['week_layout'] in ('agenda','three','seven'),'invalid_settings')
             if 'month_layout' in changes: require(changes['month_layout'] in ('paged','scroll'),'invalid_settings')
             if 'touch_bar' in changes:
-                items = changes['touch_bar']
-                require(isinstance(items, list) and 1 <= len(items) <= 5 and all(isinstance(v,str) and v in ('day','week','month','categories','settings') for v in items), 'invalid_settings')
-                require(len(set(items)) == len(items) and items[-1] == 'settings', 'invalid_settings')
+                from .preferences import touch_bar
+                changes['touch_bar'] = touch_bar(changes['touch_bar'])
             if 'default_duration' in changes: require(type(changes['default_duration']) is int and 1 <= changes['default_duration'] <= 525600,'invalid_settings')
             if 'default_reminders' in changes:
                 changes['default_reminders'] = offsets(changes['default_reminders'])
@@ -247,6 +249,8 @@ class Service:
                 # Revocation/settings changes also fence an already in-flight API response.
                 if member and any(changes['smart_events'].get(k)!=preferences(me).get(k) for k in ('consent','translate','titles','categorize','mode','include_internal')):
                     c.execute("UPDATE smart_jobs SET state='cancelled',generation=? WHERE calendar_id=?",(uid(),self.calendar(c,user_id)['id']))
+            if 'smart_events' in changes and member:
+                c.execute("UPDATE plan_jobs SET state='cancelled',generation=? WHERE plan_id IN (SELECT id FROM plans WHERE calendar_id=? AND (owner_id IS NULL OR owner_id=?))",(uid(),self.calendar(c,user_id)['id'],user_id))
             me.update(changes); me.pop('id')
             if summary_changed:self.rearm_daily_summary(c,user_id,me)
             if 'language' in changes:me['choose_language']=False
@@ -749,10 +753,12 @@ class Service:
 
     def enqueue(self,c,calendar_id,user_id,kind,payload,due=None,key=None,event_id=None):
         if kind in ('action','reminder') and not self.user(c,user_id).get('notifications_enabled',True):return
-        c.execute("INSERT INTO outbox(id,calendar_id,user_id,event_id,kind,payload,due,created_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,status=CASE WHEN outbox.status='cancelled' THEN 'pending' ELSE outbox.status END WHERE outbox.kind='reminder' AND outbox.status IN ('pending','cancelled')",
+        c.execute("INSERT INTO outbox(id,calendar_id,user_id,event_id,kind,payload,due,created_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,status=CASE WHEN outbox.status='cancelled' THEN 'pending' ELSE outbox.status END WHERE outbox.kind IN ('reminder','plan_reminder') AND outbox.status IN ('pending','cancelled')",
                   (key or uid(),calendar_id,user_id,event_id,kind,dump(payload),due or stamp(),stamp()))
 
     def maintenance(self):
+        from .plans import Plans
+        Plans(self).maintenance()
         with self.db.transaction() as c:
             cutoff=stamp(utcnow()-timedelta(days=30))
             c.execute('DELETE FROM backup_previews WHERE expires_at<=?',(stamp(),))

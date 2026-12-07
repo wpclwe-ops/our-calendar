@@ -70,6 +70,10 @@ class Worker:
         self.icloud=ICloudImports(service)
         from .daily_summary import DailySummaries
         self.summaries=DailySummaries(service)
+        from .plan_delivery import PlanDelivery
+        from .plan_translation import PlanTranslations
+        self.plan_delivery=PlanDelivery(service,self.telegram)
+        self.plan_translations=PlanTranslations(service)
         self.stop_event=threading.Event(); self.thread=None
         self.setup_complete=False;self.setup_next=None
     def start(self):
@@ -90,7 +94,7 @@ class Worker:
         # Translation and backup network requests never block reminder delivery.
         while not self.stop_event.is_set():
             for action in (self.configure_bot,self.service.maintenance,self.schedule,
-                           lambda:self.summaries.schedule(utcnow()),self.deliver,
+                           lambda:self.summaries.schedule(utcnow()),lambda:self.plan_delivery.schedule(utcnow()),self.deliver,
                            lambda:self.heartbeat('worker_heartbeat')):
                 try:action()
                 except Exception:log.error('Calendar worker operation failed')
@@ -98,7 +102,7 @@ class Worker:
     def run_translations(self):
         while not self.stop_event.is_set():
             try:
-                self.smart.process();self.translations.process();self.translations.probe();self.heartbeat('translation_heartbeat')
+                self.smart.process();self.plan_translations.process();self.translations.process();self.translations.probe();self.heartbeat('translation_heartbeat')
             except Exception:log.error('Translation worker cycle failed')
             self.stop_event.wait(5)
     def run_backups(self):
@@ -248,10 +252,11 @@ class Worker:
 
     def deliver(self,now=None):
         now=now or utcnow()
+        self.plan_delivery.deliver(now)
         for _ in range(40):
             with self.service.db.transaction() as c:
                 c.execute("UPDATE outbox SET status='pending' WHERE status='sending' AND lease_until<?",(stamp(now),))
-                job=c.execute("SELECT * FROM outbox WHERE status='pending' AND due<=? ORDER BY due LIMIT 1",(stamp(now),)).fetchone()
+                job=c.execute("SELECT * FROM outbox WHERE status='pending' AND kind NOT IN ('plan_action','plan_reminder') AND due<=? ORDER BY due LIMIT 1",(stamp(now),)).fetchone()
                 if not job:return
                 job=dict(job)
                 if job['kind']!='access_denied' and not self.service.is_allowed_user(job['user_id']):
@@ -285,6 +290,17 @@ class Worker:
                     person['delivery_error']='start_bot_required';person.pop('id')
                     c.execute('UPDATE users SET data=? WHERE id=?',(dump(person),job['user_id']))
                     c.execute("UPDATE outbox SET status='failed',error='start_bot_required' WHERE id=?",(job['id'],));continue
+                if job['kind']=='daily_summary' and isinstance(payload['chunks'][payload['next_part']],dict):
+                    text=self.plan_delivery.part(c,job,person,payload['chunks'][payload['next_part']])
+                    try:
+                        if text:self.telegram.send(job['user_id'],text,person['language'])
+                    except TelegramAPIError as exc:
+                        attempts=job['attempts']+1;retry=exc.code not in (400,403) and attempts<8
+                        c.execute('UPDATE outbox SET status=?,due=?,attempts=?,error=? WHERE id=?',('pending' if retry else 'failed',stamp(now+timedelta(seconds=max(exc.retry_after,min(3600,15*2**attempts)))),attempts,'telegram_'+str(exc.code),job['id']))
+                        continue
+                    payload['next_part']+=1
+                    c.execute('UPDATE outbox SET status=?,payload=?,attempts=0,error=NULL WHERE id=?',('sent' if payload['next_part']==len(payload['chunks']) else 'pending',dump(payload),job['id']))
+                    continue
                 c.execute("UPDATE outbox SET status='sending',lease_until=?,attempts=attempts+1 WHERE id=?",(stamp(now+timedelta(seconds=60)),job['id']))
             try:
                 if job['kind']=='reminder':

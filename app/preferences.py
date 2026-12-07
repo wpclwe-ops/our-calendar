@@ -9,6 +9,15 @@ from .security import require
 PAIR_FIELDS = {'name', 'avatar', 'relationship_started'}
 
 
+def touch_bar(items):
+    """Normalize legacy clients/archives without moving their optional tabs."""
+    require(isinstance(items, list) and all(isinstance(v, str) and
+            v in ('day','week','month','categories','plans','settings') for v in items), 'invalid_settings')
+    require(bool(items) and items[-1]=='settings', 'invalid_settings')
+    require(len(items) <= 6 and len(items) == len(set(items)), 'invalid_settings')
+    return [v for v in items if v not in ('plans','settings')] + ['plans','settings']
+
+
 def daily_summary_settings(values):
     if 'daily_summary_enabled' in values:
         require(type(values['daily_summary_enabled']) is bool, 'invalid_settings')

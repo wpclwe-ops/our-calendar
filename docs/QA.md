@@ -96,3 +96,13 @@ Tests use fake AI and synthetic data only. Real-model quality/latency/billing an
 real Telegram iOS WebKit acceptance are not inferred from these checks. See
 [SMART_EVENTS.md](SMART_EVENTS.md) for activation, consent, the auto-category gate
 and rollback compatibility.
+
+
+## Plans 0.12.0
+
+Run `python -m pytest -q`, `python -m compileall -q app scripts`,
+`node --check web/app.js`, `node --check web/plans.js`,
+`node --test tests/*.test.cjs`, and the complete browser matrix in
+`.github/workflows/test.yml`, including `node tests/browser-plans.cjs`.
+New behavior/privacy scenarios and offline rollback are documented in PLANS.md.
+Chromium mobile emulation does not establish real Telegram iOS/WebKit acceptance.

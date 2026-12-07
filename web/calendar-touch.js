@@ -24,7 +24,7 @@
   }
   document.addEventListener('pointerdown',e=>{
    if(press){cleanup();return}
-   if(!e.isPrimary||e.button>0||!enabled()||e.target.closest('header,.calendar-controls,.day-layout-row,.motion-preview,.day-task,.search-page'))return;
+   if(!e.isPrimary||e.button>0||!enabled()||e.target.closest('header,.calendar-controls,.day-layout-row,.motion-preview,.day-task,.search-page,.plans-day'))return;
    const eventNode=e.target.closest('.time-event'),timeline=e.target.closest('.timeline'),date=e.target.closest('.day,.week-date,.agenda,.day-checklist');
    if(!eventNode&&e.target.closest('[data-action="event"],button:not(.week-date),input,select,textarea'))return;
    if(!eventNode&&!timeline&&!date)return;

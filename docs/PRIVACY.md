@@ -29,3 +29,20 @@ retention can still apply. See https://developers.openai.com/api/docs/guides/you
 Local result caches expire after 30 days and are removed with the logical calendar.
 Manual corrections and source originals remain part of shared event data and
 signed backups. Restoring a backup never restores permission to send data to AI.
+
+
+## Plans (0.12.0)
+
+Plans have actual access restrictions, unlike event ownership labels. Private
+plans are visible only to their owner; shared plans to both active members.
+Search, trash, direct links, archive previews, reminders and daily summary parts
+use the same server ACL. Only the original creator can change plan visibility.
+Already received shared text cannot be recalled from messages or downloaded ZIPs.
+
+A user's ZIP includes shared plans and their own private plans, never their
+partner's private plans. Infrastructure snapshots remain encrypted operator-only
+backups and contain the full database. Private plan text processing requires its
+owner's consent; shared text requires both participants' consent. Processing is
+separate from shared event statistics/cache/memory and does not send categories.
+No plans or their processing state are exported to Google, iCloud or ICS.
+Details and retention/restore behavior: [PLANS.md](PLANS.md).

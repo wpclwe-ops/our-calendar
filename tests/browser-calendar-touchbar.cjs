@@ -29,16 +29,16 @@ const {mkdtempSync,rmSync}=require('node:fs');const {tmpdir}=require('node:os');
  assert.ok(await page.locator('[name="touchbar-item"][value="settings"]').isDisabled());
  await page.locator('[name="touchbar-item"][value="week"]').check();await wait();
  await page.locator('[name="touchbar-item"][value="categories"]').check();await wait();
- assert.deepEqual(await page.evaluate(()=>state.me.touch_bar),['day','month','week','categories','settings']);
+ assert.deepEqual(await page.evaluate(()=>state.me.touch_bar),['day','month','week','categories','plans','settings']);
  await page.locator('[data-action="touchbar-move"][data-item="week"][data-direction="-1"]').click();await wait();
- assert.deepEqual(await page.evaluate(()=>state.me.touch_bar),['day','week','month','categories','settings']);
+ assert.deepEqual(await page.evaluate(()=>state.me.touch_bar),['day','week','month','categories','plans','settings']);
  const handle=await page.locator('[data-drag="month"]').boundingBox(),target=await page.locator('.touchbar-row[data-item="day"]').boundingBox();
  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:handle.x+15,y:handle.y+20}]});
  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:handle.x+15,y:target.y+5}]});
  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await wait();
- assert.deepEqual(await page.evaluate(()=>state.me.touch_bar),['month','day','week','categories','settings']);
+ assert.deepEqual(await page.evaluate(()=>state.me.touch_bar),['month','day','week','categories','plans','settings']);
  await page.locator('[name="touchbar-item"][value="categories"]').uncheck();await wait();await back();await page.locator('[data-action=settings-back]').click();await wait();
- assert.deepEqual(await page.locator('.bottom-nav button').allTextContents(),['Месяц','День','Неделя','Настройки']);
+ assert.deepEqual(await page.locator('.bottom-nav button').allTextContents(),['Месяц','День','Неделя','Планы','Настройки']);
  await page.locator('[data-section=events]').click();await page.locator('[data-action=settings-categories]').click();await wait();assert.equal(await page.evaluate(()=>tab),'categories');
  await page.locator('.bottom-nav [data-view="week"]').click();await wait();assert.equal(await page.evaluate(()=>view),'week');
  await page.locator('.bottom-nav [data-view="day"]').click();await wait();
@@ -58,8 +58,8 @@ const {mkdtempSync,rmSync}=require('node:fs');const {tmpdir}=require('node:os');
  for(const width of [320,390,430]){await page.setViewportSize({width,height:844});await page.waitForTimeout(100);assert.ok(await page.locator('.month-scroll').evaluate(el=>Math.abs(el.clientHeight/2-el.querySelector('.scroll-week').offsetHeight)<2));}
  if(process.env.CALENDAR_SCREENSHOT_DIR){await page.screenshot({path:join(process.env.CALENDAR_SCREENSHOT_DIR,'two-weeks-light.png')});await page.evaluate(()=>{state.me.theme='dark';render()});await page.screenshot({path:join(process.env.CALENDAR_SCREENSHOT_DIR,'two-weeks-dark.png')});}
 
- await page.reload();await page.waitForSelector('.timeline');assert.deepEqual(await page.evaluate(()=>state.me.touch_bar),['month','day','week','settings']);
- await page.selectOption('#demo-user','2');await wait();assert.deepEqual(await page.evaluate(()=>state.me.touch_bar),['day','month','settings']);
+ await page.reload();await page.waitForSelector('.timeline');assert.deepEqual(await page.evaluate(()=>state.me.touch_bar),['month','day','week','plans','settings']);
+ await page.selectOption('#demo-user','2');await wait();assert.deepEqual(await page.evaluate(()=>state.me.touch_bar),['day','month','plans','settings']);
  assert.deepEqual(errors,[]);console.log('PASS: personal toolbar add/remove, fixed Settings, arrow and real-touch reorder, categories in settings, persisted user-specific order, Today retains day/week/month, two continuous week rows in light/dark at 320/390/430px');
  }finally{await browser?.close();server.kill();await new Promise(resolve=>server.once('exit',resolve));rmSync(directory,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exit(1)});
