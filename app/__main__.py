@@ -1,4 +1,5 @@
 import os
+import json
 import logging
 import uvicorn
 from .config import Config
@@ -32,4 +33,11 @@ else:
             raise SystemExit('Release checkpoint could not be verified; application startup stopped. Code: '+code) from None
         print('Release checkpoint verified before application startup.',flush=True)
     application=create_app(config)
+    recovery_mode=os.getenv('SMART_EVENTS_RECOVERY')
+    if recovery_mode in ('preview','apply'):
+        if recovery_mode == 'apply' and os.getenv('RELEASE_CHECKPOINT_REQUIRED','false').lower() != 'true':
+            raise SystemExit('Smart Events recovery requires a verified release checkpoint.')
+        from .smart_recovery import recover_smart_events
+        summary=recover_smart_events(application.state.service,apply=recovery_mode=='apply')
+        print(f'Smart Events recovery {recovery_mode}: {json.dumps(summary, sort_keys=True)}',flush=True)
 uvicorn.run(application,host=os.getenv('HOST','0.0.0.0'),port=int(os.getenv('PORT','8000')),log_level='info',access_log=False)

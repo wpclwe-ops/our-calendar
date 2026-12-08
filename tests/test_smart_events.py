@@ -98,7 +98,10 @@ def test_failures_bounded_and_spending_is_informational(service):
 
 def test_unknown_category_and_manual_metadata_injection_rejected(service):
     smart,fake=configured(service);fake.category='foreign-id';e=create(service);smart.process()
-    data=service.get_event('1',e['id']);assert not data['translations']
+    data=service.get_event('1',e['id'])
+    assert data['translations']['en']['title'] and data['smart']['short_titles']['en']
+    assert data['category_id'] is None
+    assert data['smart_status']['error']=='smart_invalid_category'
     with pytest.raises(Problem):service.save_event('1',{'smart':{'category':{'manual':False}}},e['id'],data['revision'])
     with pytest.raises(Problem):smart.edit('3',e['id'],data['revision'],short_titles={'ru':'Injected'})
 
@@ -320,6 +323,9 @@ def test_changed_background_suggestion_requires_reconfirmation(service):
     ('Wizyta 250 zł', 'Приём', False),
     ('Link https://example.org/a?x=2', 'Ссылка https://example.org/a?x=2', True),
     ('Link https://example.org/a?x=2', 'Ссылка https://other.org', False),
+    ('Wizyta 14:30', 'Appointment 2:30 PM', True),
+    ('Wizyta 14:30', 'Appointment 2:30 AM', False),
+    ('Wizyta 24,50 zł', 'Appointment 24.50 PLN', True),
 ])
 def test_translation_preserves_critical_details(source,translated,ok):
     from app.smart_events import validate_result
@@ -375,8 +381,10 @@ def test_high_model_score_alone_does_not_assign_category(service):
     assert service.get_event('1',e['id'])['smart']['category']['suggestion']==cat['id']
 
 
-def test_detail_loss_never_applies_partial_results(service):
+def test_detail_loss_keeps_other_results_and_failed_batch_can_retry(service):
     smart,fake=configured(service)
+    cat=service.save_category('1',{'name':'Flights','color':'#9B77D1'})
+    fake.category=cat['id']
     original=fake.process
     def lose_details(payload):
         result,usage=original(payload)
@@ -385,8 +393,99 @@ def test_detail_loss_never_applies_partial_results(service):
     fake.process=lose_details
     e=create(service,title='Flight LO123 at 12:30');smart.process()
     data=service.get_event('1',e['id'])
-    assert not data['translations'] and not data['smart'].get('short_titles')
+    assert not data['translations']['en']['title']
+    assert data['translations']['ru']['title']
+    assert data['smart']['short_titles']['en']
+    assert data['smart']['category']['suggestion']==cat['id']
     assert data['smart_status']=={'state':'failed','error':'smart_detail_loss'}
+    fake.process=original
+    preview=smart.preview('1')
+    assert smart.batch('1',preview['preview_id'],[e['id']])=={'queued':1}
+    smart.process()
+    assert service.get_event('1',e['id'])['smart_status']=={'state':'ready','error':None}
+
+
+def test_semantic_category_can_use_quoted_source_evidence(service):
+    smart,fake=configured(service)
+    for actor in ('1','2'):
+        service.settings(actor,{'smart_events':{'mode':'auto'}})
+    cat=service.save_category('1',{'name':'Beauty','description':'Manicure and hair care','color':'#9B77D1'})
+    fake.category=cat['id']
+    original=fake.process
+    def with_evidence(payload):
+        result,usage=original(payload)
+        result['category_evidence']='manicure hybrydowy'
+        return result,usage
+    fake.process=with_evidence
+    e=create(service,title='Rezerwacja: manicure hybrydowy')
+    smart.process()
+    assert service.get_event('1',e['id'])['category_id']==cat['id']
+
+
+@pytest.mark.parametrize('shortening', [True, False])
+def test_event_translation_and_category_survive_failed_or_disabled_shortening(service,monkeypatch,shortening):
+    from app.ai_client import OpenAIClient
+    smart,fake=configured(service)
+    for actor in ('1','2'):
+        service.settings(actor,{'smart_events':{'titles':shortening}})
+    smart=SmartEvents(service)
+    cat=service.save_category('1',{'name':'Beauty','color':'#9B77D1'})
+    fake.category=cat['id']
+    calls=[]
+    def request(self,payload,instructions,schema,name):
+        calls.append(name)
+        if name=='source_title':
+            raise Problem(503,'smart_request_error')
+        assert 'short_titles' not in schema['properties']
+        return fake.process(payload)
+    monkeypatch.setattr(OpenAIClient,'_request',request)
+    first=create(service)
+    smart.process()
+    second=create(service,title='Second title')
+    smart.process()
+    assert calls == (['source_title','smart_event'] if shortening else ['smart_event'])*2
+    for event in (first,second):
+        data=service.get_event('1',event['id'])
+        assert data['translations']['en']['title']
+        assert data['smart']['category']['suggestion']==cat['id']
+        assert not data['smart']['short_titles']
+
+
+def test_legacy_request_lock_does_not_stop_processing(service):
+    from app.security import digest
+    smart,fake=configured(service)
+    with service.db.transaction() as c:
+        c.execute('INSERT INTO runtime VALUES (?,?)', ('smart_blocked_config',
+                  digest(service.config.openai_api_key+service.config.openai_model)))
+    e=create(service)
+    smart.process()
+    assert service.get_event('1',e['id'])['smart_status']['state']=='ready'
+
+
+def test_recovery_queues_only_dated_missing_fields_and_is_repeatable(service):
+    from app.smart_recovery import recover_smart_events
+    smart,fake=configured(service)
+    cat=service.save_category('1',{'name':'Beauty','color':'#9B77D1'})
+    event=create(service,title='Dated event',translations={'en':{'title':'Manual title'}},
+                 category_id=cat['id'])
+    unknown=create(service,title='Unknown date')
+    with service.db.transaction() as c:
+        c.execute("UPDATE smart_jobs SET state='failed',next_at='2026-11-23T12:00:00+00:00' WHERE event_id=?",
+                  (event['id'],))
+        c.execute('DELETE FROM smart_jobs WHERE event_id=?',(unknown['id'],))
+        c.execute("UPDATE outbox SET created_at='2026-11-20T12:00:00+00:00' WHERE event_id=?",
+                  (unknown['id'],))
+    preview=recover_smart_events(service)
+    assert preview['eligible']==1 and preview['unverified_date']==1 and preview['queued']==0
+    assert recover_smart_events(service,apply=True)['queued']==1
+    assert recover_smart_events(service,apply=True)=={'already_queued':True}
+    force_due(service)
+    smart.process()
+    data=service.get_event('1',event['id'])
+    assert data['translations']['en']['title']=='Manual title'
+    assert data['translations']['ru']['title']
+    assert data['category_id']==cat['id']
+    assert not service.get_event('1',unknown['id'])['translations']
 
 
 def test_quality_report_includes_missing_wrong_and_invalid_answers():

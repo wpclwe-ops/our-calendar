@@ -101,9 +101,15 @@ class Worker:
             self.stop_event.wait(15)
     def run_translations(self):
         while not self.stop_event.is_set():
-            try:
-                self.smart.process();self.plan_translations.process();self.translations.process();self.translations.probe();self.heartbeat('translation_heartbeat')
-            except Exception:log.error('Translation worker cycle failed')
+            for name, run in (('smart_events', self.smart.process),
+                              ('plans', self.plan_translations.process),
+                              ('translations', self.translations.process),
+                              ('probe', self.translations.probe),
+                              ('heartbeat', lambda: self.heartbeat('translation_heartbeat'))):
+                try:
+                    run()
+                except Exception:
+                    log.error('Translation worker operation failed stage=%s', name)
             self.stop_event.wait(5)
     def run_backups(self):
         while not self.stop_event.is_set():

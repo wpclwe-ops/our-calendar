@@ -221,3 +221,27 @@ No cache migration or paid mass reprocessing is triggered on deployment. The pro
 version changes for future/explicitly selected processing. Automated adapter tests
 verify request order, data dependency, unchanged originals, failure isolation and
 combined usage; they do not certify live bilingual semantic equivalence.
+
+### 0.12.3 — recovery and live verification
+
+Event jobs retain individually validated translations, localized short titles and
+category decisions. Failure of source shortening does not prevent the full
+translation and category decision. For automatic assignment the existing opt-ins
+and confidence requirement still apply. The model can support a semantic match by
+quoting relevant source text. Confirmed category rules and manual fields retain
+precedence. Bad event requests fail locally; API authorization errors pause calls
+for five minutes before the queue can recover.
+
+Run `python -m scripts.check_smart_events_live` with the deployed
+`OPENAI_API_KEY` and model settings in a private environment. It uses synthetic
+events, a temporary SQLite database, and no calendar or Telegram connections.
+
+The optional Railway variable `SMART_EVENTS_RECOVERY=preview` reports aggregate
+queue counts and eligible incomplete scopes at startup. After verifying the live
+check and the preview, `SMART_EVENTS_RECOVERY=apply` requires the existing
+verified release checkpoint and schedules one recovery run in batches of eight.
+The recovery uses dated job or change records, not the scheduled event date.
+It skips scopes without date evidence, excluded/deleted events, cancelled jobs
+and in-progress work. It rechecks active consent at processing time and fills
+only unprotected missing/stale results. The recovery marker prevents duplicates
+on restart. Remove the variable or set it to `off` after verification.
