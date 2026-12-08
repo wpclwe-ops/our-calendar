@@ -97,10 +97,12 @@ const assert=require('node:assert/strict'),{mkdtempSync,rmSync}=require('node:fs
    assert.equal(await plansBlock.locator('.plan-row:visible').count(),12);
    assert.ok(await p.evaluate(()=>{
     const list=$('.day-checklist');
+    const actions=$('.calendar-actions'),zone=actions.getBoundingClientRect();
+    const underneath=document.elementFromPoint(innerWidth/2,zone.top+zone.height/2);
     list.scrollTop=list.scrollHeight;
-    const buttonTop=$('.calendar-actions .fab').getBoundingClientRect().top;
-    return list.scrollTop>0&&$('.day-task').getBoundingClientRect().bottom<=list.getBoundingClientRect().bottom
-     &&list.getBoundingClientRect().bottom<buttonTop;
+    const last=$$('.day-task').at(-1).getBoundingClientRect();
+    return list.contains(underneath)&&getComputedStyle(actions).backgroundColor==='rgba(0, 0, 0, 0)'
+     &&list.scrollTop>0&&last.bottom<=zone.top&&list.getBoundingClientRect().bottom>zone.bottom;
    }));
    await p.evaluate(()=>{state.me.day_layout='timeline';render()});
    assert.ok(await p.evaluate(()=>{

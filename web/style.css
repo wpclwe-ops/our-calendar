@@ -172,7 +172,6 @@ body.dark .week-date.selected{background:#3b3048}
 .event-detail .status-chip{display:inline-flex;align-items:center;justify-content:center;gap:5px}
 .event-detail .status-chip .svg-icon{display:block;width:12px;height:12px;flex:none}
 .event-detail .detail-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
-.event-status-picker .status-choice{display:block;width:100%;text-align:left;margin:8px 0;font-size:15px}
 .event-form .title-field{padding:17px 14px}
 .event-form .title-field input{font-size:26px;line-height:1.25;font-weight:700}
 .event-form .all-day-switch input[role=switch]{width:46px;height:28px;min-width:46px;min-height:28px;align-self:center}
@@ -338,6 +337,18 @@ html,body{overscroll-behavior:none}
 .calendar-shell .calendar-motion-page>.agenda,.calendar-shell .day-checklist{padding-bottom:var(--calendar-clearance);scroll-padding-bottom:var(--calendar-clearance)}
 .navigation-content{padding-bottom:var(--navigation-clearance);scroll-padding-bottom:var(--navigation-clearance)}
 
+/* Day list cards keep their own density and leave room to scroll past the floating controls. */
+.day-checklist .day-tasks{gap:var(--space-2)}
+.day-checklist .day-task{gap:var(--space-2);min-height:64px;padding:10px var(--space-3)}
+.day-checklist .day-task-stripe{align-self:stretch;height:auto;margin:3px 0}
+.day-checklist .day-task .day-task-card{opacity:1}
+.day-checklist .day-task-title{font-size:15px;font-weight:650;line-height:1.3}
+.day-checklist .completed .day-task-title{text-decoration:none}
+.day-checklist .day-task-time{align-items:baseline;gap:0 var(--space-1);font-size:12px;line-height:1.35}
+.day-checklist .day-task-time>span{min-width:0;overflow-wrap:anywhere}
+.day-task-status{display:block;color:var(--muted);font-size:12px;font-weight:650;margin-top:3px}
+.day-checklist .task-actions{align-self:center}
+
 /* Hold-and-swipe actions exist only on list cards; timeline dragging is separate. */
 .day-task,.search-page .event{touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .list-holding{user-select:none;-webkit-user-select:none}
@@ -361,6 +372,3 @@ body:is([data-tab="plans"],[data-tab="categories"]) .navigation-content{padding-
 .calendar-controls[data-view="day"] .calendar-tools .icon:nth-child(3){margin-left:88px}
 .calendar-controls[data-view="day"] .calendar-tools .period-prev{grid-row:2;margin-left:44px}
 .calendar-controls[data-view="day"] .calendar-tools .period-next{grid-row:2;margin-left:88px}
-@media(max-width:440px){
- .bottom-nav[data-count="6"] [data-tab="categories"] .touchbar-content>span{display:none}
-}

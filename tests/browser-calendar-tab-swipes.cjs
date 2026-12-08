@@ -46,11 +46,10 @@ const {mkdtempSync,rmSync}=require('node:fs');const {tmpdir}=require('node:os');
  await swipe(20,370,670);assert.equal((await info()).tab,'plans');
  await swipe(20,370,670);assert.equal((await info()).tab,'calendar');assert.equal((await info()).view,'day');
  await swipe(20,370);assert.equal((await info()).view,'month');await swipe(20,370);assert.equal((await info()).view,'month');
- // Changing the order immediately changes swipes; categories participate as a tab.
+ // Older preferences can still contain Categories. Swipe follows the tabs displayed.
  await toolbar(['day','categories','month','settings']);await set('2026-10-16','day');
- await swipe(370,20);assert.equal((await info()).tab,'categories');assert.ok(await page.locator('.category-card').count()>0);
- await swipe(370,20,650);assert.equal((await info()).tab,'calendar');assert.equal((await info()).view,'month');
- await swipe(20,370);assert.equal((await info()).tab,'categories');await swipe(20,370,650);assert.equal((await info()).view,'day');
+ await swipe(370,20);assert.equal((await info()).tab,'calendar');assert.equal((await info()).view,'month');
+ await swipe(20,370);assert.equal((await info()).view,'day');
  await swipe(250,175);assert.equal((await info()).selected,'2026-10-17');assert.equal((await info()).view,'day');
  await swipe(370,20,430,true);assert.equal((await info()).view,'day');assert.equal(await page.locator('.motion-preview').count(),0);
  // A failed tab data request cancels the transition and leaves the old view usable.
@@ -81,6 +80,6 @@ const {mkdtempSync,rmSync}=require('node:fs');const {tmpdir}=require('node:os');
  await page.locator('[data-action="today"]').tap();await wait();assert.equal((await info()).selected,'2026-10-16');await page.locator('[data-action="new"]').tap();await wait();assert.equal((await info()).page,'form');await back();
  await page.emulateMedia({reducedMotion:'reduce'});await set('2026-10-16','month');await swipe(370,20);assert.equal((await info()).tab,'plans');await swipe(20,370,650);assert.equal((await info()).view,'month');
  for(const width of [320,390,430]){await page.setViewportSize({width,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
- assert.deepEqual(errors,[]);console.log('PASS: personal-order tab swipes, hidden views, categories/settings both ways, native settings scroll, short date swipes, cancellation/failure rollback/reduced motion, transparent action container and unobscured calendar content, neutral working buttons in both themes');
+ assert.deepEqual(errors,[]);console.log('PASS: personal-order tab swipes, hidden views, legacy categories preference, settings both ways, native settings scroll, short date swipes, cancellation/failure rollback/reduced motion, transparent action container and unobscured calendar content, neutral working buttons in both themes');
  }finally{await browser?.close();server.kill();await new Promise(resolve=>server.once('exit',resolve));rmSync(directory,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exit(1)});

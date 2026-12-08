@@ -1,8 +1,8 @@
 /* Event surfaces use the existing event API, revisions and private reminder model. */
 const EventSurface=(()=>{
  const words={
-  ru:{eventDateTime:'Дата и время',eventNotifications:'Уведомления',eventTranslation:'Перевод',eventManualTranslation:'Редактировать ручной перевод',eventAutoTranslation:'Автоматический перевод',eventManual:'Ручной перевод',eventExtra:'Часовой пояс и ссылки',eventOwner:'Чьё событие',eventMore:'Другие действия',eventEdit:'Редактировать',eventNoNotifications:'Выключены',eventNoAdvance:'Без предварительных напоминаний',eventCustom:'Свой интервал',eventMaxReminders:'Выбери до 3 напоминаний',eventTranslationAfterSave:'Перевод обновится после сохранения события.',eventReplaceConsent:'Разрешаю заменить ручные переводы RU/EN',eventReplaceRequired:'Отметь разрешение на замену ручных переводов.',eventTranslationInfo:'Будут заново переведены название и описание на русский и английский.',eventTranslationUnavailable:'Автоперевод сейчас не подключён. Ручной перевод доступен.',eventPendingTranslation:'Перевести после сохранения',eventSource:'Источник',eventViewTranslation:'Ручной перевод',eventDateRange:'Последний день включён',eventSmart:'Умные события и оригинал'},
-  en:{eventDateTime:'Date & time',eventNotifications:'Notifications',eventTranslation:'Translation',eventManualTranslation:'Edit manual translation',eventAutoTranslation:'Automatic translation',eventManual:'Manual translation',eventExtra:'Time zone & links',eventOwner:'Whose event',eventMore:'More actions',eventEdit:'Edit event',eventNoNotifications:'Off',eventNoAdvance:'No advance reminders',eventCustom:'Custom interval',eventMaxReminders:'Choose up to 3 reminders',eventTranslationAfterSave:'Translation will refresh after saving the event.',eventReplaceConsent:'Allow replacing manual RU/EN translations',eventReplaceRequired:'Allow replacing manual translations to continue.',eventTranslationInfo:'The title and description will be translated into Russian and English again.',eventTranslationUnavailable:'Automatic translation is not connected. You can still edit translations manually.',eventPendingTranslation:'Translate after saving',eventSource:'Source',eventViewTranslation:'Manual translation',eventDateRange:'Last day is included',eventSmart:'Smart events & original'}
+  ru:{eventStatus:'Статус события',eventDateTime:'Дата и время',eventNotifications:'Уведомления',eventTranslation:'Перевод',eventManualTranslation:'Редактировать ручной перевод',eventAutoTranslation:'Автоматический перевод',eventManual:'Ручной перевод',eventExtra:'Часовой пояс и ссылки',eventOwner:'Чьё событие',eventMore:'Другие действия',eventEdit:'Редактировать',eventNoNotifications:'Выключены',eventNoAdvance:'Без предварительных напоминаний',eventCustom:'Свой интервал',eventMaxReminders:'Выбери до 3 напоминаний',eventTranslationAfterSave:'Перевод обновится после сохранения события.',eventReplaceConsent:'Разрешаю заменить ручные переводы RU/EN',eventReplaceRequired:'Отметь разрешение на замену ручных переводов.',eventTranslationInfo:'Будут заново переведены название и описание на русский и английский.',eventTranslationUnavailable:'Автоперевод сейчас не подключён. Ручной перевод доступен.',eventPendingTranslation:'Перевести после сохранения',eventSource:'Источник',eventViewTranslation:'Ручной перевод',eventDateRange:'Последний день включён',eventSmart:'Умные события и оригинал'},
+  en:{eventStatus:'Event status',eventDateTime:'Date & time',eventNotifications:'Notifications',eventTranslation:'Translation',eventManualTranslation:'Edit manual translation',eventAutoTranslation:'Automatic translation',eventManual:'Manual translation',eventExtra:'Time zone & links',eventOwner:'Whose event',eventMore:'More actions',eventEdit:'Edit event',eventNoNotifications:'Off',eventNoAdvance:'No advance reminders',eventCustom:'Custom interval',eventMaxReminders:'Choose up to 3 reminders',eventTranslationAfterSave:'Translation will refresh after saving the event.',eventReplaceConsent:'Allow replacing manual RU/EN translations',eventReplaceRequired:'Allow replacing manual translations to continue.',eventTranslationInfo:'The title and description will be translated into Russian and English again.',eventTranslationUnavailable:'Automatic translation is not connected. You can still edit translations manually.',eventPendingTranslation:'Translate after saving',eventSource:'Source',eventViewTranslation:'Manual translation',eventDateRange:'Last day is included',eventSmart:'Smart events & original'}
  };
  let language='en',translationRequest=null;
  const labelRow=(key,control)=>`<div class="surface-field">${field(key,control)}</div>`;
@@ -60,8 +60,8 @@ const EventSurface=(()=>{
    <details class="surface-smart" data-panel="smart"><summary>${t('eventSmart')}${icon('down')}</summary>${smartDetail()}${cfg.integrations?.translation==='configured'&&Object.values(e.translations||{}).some(v=>v.manual)?button('replace-translations',t('replaceManual'),'text-button danger'):''}</details>
    <div class="detail-actions">${button('edit-event',icon('edit')+t('eventEdit'),'primary header-save')}${button('event-more','•••','surface-more','aria-label="'+t('eventMore')+'" aria-haspopup="dialog"')}</div></article>`;
  }
- function modal(title,content,cls=''){
-  const previous=document.activeElement,app=$('#app'),wasInert=app.inert,overflow=document.documentElement.style.overflow;
+ function modal(title,content,cls='',previous=document.activeElement){
+  const app=$('#app'),wasInert=app.inert,overflow=document.documentElement.style.overflow;
   const el=document.createElement('div');el.className='modal-backdrop surface-backdrop '+cls;
   el.innerHTML=`<section class="modal surface-modal" role="dialog" aria-modal="true" aria-labelledby="surface-modal-title"><div class="modal-header"><h2 id="surface-modal-title">${esc(title)}</h2><button type="button" data-close aria-label="${t('close')}">${icon('close')}</button></div>${content}</section>`;
   document.body.append(el);app.inert=true;document.documentElement.style.overflow='hidden';
@@ -69,6 +69,27 @@ const EventSurface=(()=>{
   el.addEventListener('click',e=>{if(!busy&&(e.target===el||e.target.closest('[data-close]')))close()});
   el.addEventListener('keydown',e=>{if(e.key==='Escape'&&!busy){e.preventDefault();close()}if(e.key==='Tab'){const nodes=[...el.querySelectorAll('button,input,select,textarea,a[href]')].filter(n=>!n.disabled&&n.getClientRects().length),first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}});
   $('[data-close]',el).focus();return {el,close};
+ }
+ function statusDialog(trigger){
+  const event=currentEvent;if(!event||$('.event-status-backdrop'))return;
+  const choices=['planned','done','cancelled'].map(status=>{
+   const selected=event.status===status;
+   const content=`<span>${t(status)}</span>${selected?icon('check'):''}`;
+   return button('choose-event-status',content,'status-choice',`data-status="${status}" aria-pressed="${selected}" ${selected?'disabled':''}`);
+  }).join('');
+  const {el,close}=modal(t('eventStatus'),`<div class="event-status-picker">${choices}</div><p class="error" role="alert"></p>`,'event-status-backdrop',trigger);
+  $$('[data-status]',el).forEach(choice=>choice.addEventListener('click',async()=>{
+   if(busy)return;
+   busy=true;
+   $('.error',el).textContent='';
+   try{
+    await changeEventStatus(event,choice.dataset.status);
+    await openEvent(event.id,event.occurrence);
+    close();
+    $('[data-action=status-options]')?.focus({preventScroll:true});
+   }catch(error){$('.error',el).textContent=error.message}
+   finally{busy=false}
+  }));
  }
  function reminderChoices(values){
   const presets=reminderPresets,custom=values.filter(v=>v>0&&!presets.includes(v));
@@ -105,5 +126,5 @@ const EventSurface=(()=>{
  }
  function more(){const {el,close}=modal(t('eventMore'),button('surface-delete',icon('trash')+t('delete'),'danger full'));$('[data-action=surface-delete]',el).onclick=async()=>{close();if(busy)return;busy=true;try{await deleteCalendarEvent(currentEvent)}catch(err){toast(err.message)}finally{busy=false}}}
  const consumeTranslation=()=>{const pending=translationRequest;translationRequest=null;return pending};
- return {words,form,detail,reset,remindersDialog,changeLanguage,queueTranslation,more,consumeTranslation,summary,checkedReminders};
+ return {words,form,detail,reset,statusDialog,remindersDialog,changeLanguage,queueTranslation,more,consumeTranslation,summary,checkedReminders};
 })();

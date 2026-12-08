@@ -203,10 +203,11 @@ function header(){
  const right=form?`<button type="submit" form="event-form" class="header-save">${t('save')}</button>`:page==='detail'?'':active?button('tab',icon('settings'),'icon','data-tab="settings" aria-label="'+t('settings')+'"'):'';
  return `<header class="header ${tg?.initData&&!sub?'telegram-native':''}"><div class="header-side">${left}</div><div class="header-title">${form?t(currentEvent?'editEvent':'newEvent'):'Our Calendar'}${!form?'<small>mini app</small>':''}</div><div class="header-side right">${right}</div></header>`;
 }
-function touchBarItems(){const items=state.me.touch_bar||['day','month','settings'];return [...items.filter(v=>!['plans','settings'].includes(v)),'plans','settings']}
-function navigation(){return `<nav class="bottom-nav" aria-label="${esc(t('calendar'))}" data-count="${touchBarItems().length}">${touchBarItems().map(id=>{const mode=['day','week','month'].includes(id),active=mode?tab==='calendar'&&view===id:tab===id;return `<button type="button" data-action="${mode?'nav-view':'tab'}" ${mode?`data-view="${id}"`:`data-tab="${id}"`} aria-label="${esc(t(id))}" class="${active?'active':''}" ${active?'aria-current="page"':''}><span class="touchbar-content">${icon(id==='day'?'sun':id==='week'||id==='month'?'calendar':id)}<span>${t(id)}</span></span></button>`}).join('')}</nav>`}
+const touchBarViews=['day','week','month'];
+function touchBarItems(){const items=state.me.touch_bar||['day','month','settings'];return [...items.filter(v=>touchBarViews.includes(v)),'plans','settings']}
+function navigation(){return `<nav class="bottom-nav" aria-label="${esc(t('calendar'))}">${touchBarItems().map(id=>{const mode=touchBarViews.includes(id),active=mode?tab==='calendar'&&view===id:tab===id;return `<button type="button" data-action="${mode?'nav-view':'tab'}" ${mode?`data-view="${id}"`:`data-tab="${id}"`} aria-label="${esc(t(id))}" class="${active?'active':''}" ${active?'aria-current="page"':''}><span class="touchbar-content">${icon(id==='day'?'sun':id==='week'||id==='month'?'calendar':id)}<span>${t(id)}</span></span></button>`}).join('')}</nav>`}
 function touchBarPage(){
- const items=touchBarItems(),available=['day','week','month','categories'].filter(id=>!items.includes(id));
+ const items=touchBarItems(),available=touchBarViews.filter(id=>!items.includes(id));
  return `<h1>${t('touchBar')}</h1><p class="privacy">${t('touchBarHelp')}</p><section class="form-group touchbar-editor">${[...items,...available].map(id=>{const index=items.indexOf(id),fixed=['plans','settings'].includes(id),checked=index>=0;return `<div class="touchbar-row" data-item="${id}"><label><input type="checkbox" name="touchbar-item" value="${id}" ${checked?'checked':''} ${fixed?'disabled':''}>${t(id)}${fixed?`<small>${t('alwaysVisible')}</small>`:''}</label>${checked&&!fixed?`<button type="button" class="touchbar-handle icon" data-drag="${id}" aria-label="${esc(t(id))}" title="${esc(t('touchBarHelp'))}">☰</button>${button('touchbar-move',icon('prev'),'icon',`data-item="${id}" data-direction="-1" aria-label="${t('moveUp')}" ${index===0?'disabled':''}`)}${button('touchbar-move',icon('next'),'icon',`data-item="${id}" data-direction="1" aria-label="${t('moveDown')}" ${index===items.length-3?'disabled':''}`)}`:''}</div>`}).join('')}</section>`;
 }
 async function saveTouchBar(items){state=await api('settings','PATCH',{touch_bar:items});render()}
@@ -322,12 +323,21 @@ function calendarPage(){
  }
  return html;
 }
-function taskList(items){
+function taskList(items,compact=false){
  const daily=[...items].sort((a,b)=>Number(b.all_day)-Number(a.all_day)||(a.start_utc||a.start).localeCompare(b.start_utc||b.start)||title(a).localeCompare(title(b)));
  if(!daily.length)return empty();
- return `<div class="day-tasks">${daily.map(e=>{const attrs=`data-id="${esc(e.id)}" data-occ="${esc(e.occurrence||'')}"`;return `<div class="day-task ${e.status==='done'?'completed':''} ${e.status==='cancelled'?'cancelled-task':''}"><span class="day-task-stripe" data-bg="${esc(color(e.category_id))}"></span><button type="button" class="day-task-card" data-action="event" ${attrs}><span class="day-task-heading"><span class="day-task-title">${esc(title(e))}</span>${ownerAvatars(e.owner)}</span><span class="day-task-time">${icon('clock')}${esc(time(e))}${!e.all_day?' – '+esc(zoned(e.end_utc,{hour:'2-digit',minute:'2-digit'})):''}${e.rrule?' · ↻':''}</span><span class="day-task-meta"><span data-fg="${esc(color(e.category_id))}">${esc(catName(e.category_id))}</span>${e.status==='cancelled'?' · '+t('cancelled'):''}</span></button><span class="task-actions">${button('toggle-day-done',e.status==='done'?icon('check'):'','task-check',`${attrs} aria-label="${esc(t(e.status==='done'?'undoComplete':'completeEvent')+': '+title(e))}" aria-pressed="${e.status==='done'}"`)}</span></div>`}).join('')}</div>`;
+ return `<div class="day-tasks">${daily.map(e=>{
+  const attrs=`data-id="${esc(e.id)}" data-occ="${esc(e.occurrence||'')}"`;
+  const interval=esc(time(e))+(!e.all_day?' – '+esc(zoned(e.end_utc,{hour:'2-digit',minute:'2-digit'})):'')+(e.rrule?' · ↻':'');
+  const category=esc(catName(e.category_id));
+  const status=compact&&e.status!=='planned'?`<span class="day-task-status">${t(e.status)}</span>`:'';
+  const timing=compact
+   ?`<span class="day-task-time"><span>${interval}</span><span>· ${category}</span></span>${status}`
+   :`<span class="day-task-time">${icon('clock')}${interval}</span><span class="day-task-meta"><span data-fg="${esc(color(e.category_id))}">${category}</span>${e.status==='cancelled'?' · '+t('cancelled'):''}</span>`;
+  return `<div class="day-task ${e.status==='done'?'completed':''} ${e.status==='cancelled'?'cancelled-task':''}"><span class="day-task-stripe" data-bg="${esc(color(e.category_id))}"></span><button type="button" class="day-task-card" data-action="event" ${attrs}><span class="day-task-heading"><span class="day-task-title">${esc(title(e))}</span>${ownerAvatars(e.owner)}</span>${timing}</button><span class="task-actions">${button('toggle-day-done',e.status==='done'?icon('check'):'','task-check',`${attrs} aria-label="${esc(t(e.status==='done'?'undoComplete':'completeEvent')+': '+title(e))}" aria-pressed="${e.status==='done'}"`)}</span></div>`;
+ }).join('')}</div>`;
 }
-function dayChecklist(dayPlans){return `<section class="day-checklist" data-date="${selected}" aria-label="${t('dayList')}">${dayPlans}${taskList(events.filter(e=>onDay(e,selected)))}</section>`}
+function dayChecklist(dayPlans){return `<section class="day-checklist" data-date="${selected}" aria-label="${t('dayList')}">${dayPlans}${taskList(events.filter(e=>onDay(e,selected)),true)}</section>`}
 function listedEvent(el){const e=events.find(e=>e.id===el.dataset.id&&(e.occurrence||'')===(el.dataset.occ||''));if(!e)throw new Error(t('revision_conflict'));return e}
 async function changeEventStatus(e,value){
  if(e.rrule)await api('events/'+e.id+'/occurrence','POST',{occurrence:e.occurrence,revision:e.revision,scope:'one',changes:{status:value}});
@@ -559,13 +569,6 @@ function eventCategoryDialog(){
   if(e.key==='Tab'){const controls=$$('button:not([disabled]),select:not([disabled])',el),first=controls[0],last=controls.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}}
  });
  document.body.append(el);paint(el);$('button[aria-pressed=true]',el)?.focus();
-}
-function eventStatusDialog(){
- const e=currentEvent;if(!e)return;
- const el=document.createElement('div');el.className='modal-backdrop';
- el.innerHTML=`<div class="modal event-status-picker" role="dialog" aria-modal="true"><h2>${t('changeStatus')}</h2>${['planned','done','cancelled'].map(status=>button('choose-event-status',t(status),'status-choice',`data-status="${status}" ${e.status===status?'disabled':''}`)).join('')}${button('close-status-options',t('cancel'),'plain full')}</div>`;
- el.addEventListener('click',async event=>{const target=event.target.closest('[data-action]');if(!target||busy)return;if(target.dataset.action==='close-status-options'){el.remove();return}if(target.dataset.action!=='choose-event-status')return;busy=true;try{await changeEventStatus(e,target.dataset.status);el.remove();await openEvent(e.id,e.occurrence)}catch(error){toast(error.message)}finally{busy=false}});
- document.body.append(el);el.querySelector('button:not([disabled])')?.focus();
 }
 function categoriesPage(){return `<div class="category-navigation">${button('back-to-settings',`${icon('prev')}${t('backToSettings')}`,'category-back')}</div><div class="page-title-row"><h1>${t('categories')}</h1></div><div class="categories-grid form-group">${categories.map(c=>`<button class="category-card" type="button" data-action="edit-category" data-id="${c.id}"><span class="dot" data-bg="${c.color}"></span><span class="grow">${esc(catName(c.id))}<small>${t('sharedCategories')}</small></span>${icon('next')}</button>`).join('')}</div>${!categories.length?empty():''}`}
 function statusSection(){
@@ -804,7 +807,7 @@ const actions={
  'close-app':()=>tg?.close(),
  'detail-language':el=>{detailLanguage=el.dataset.lang;render()},
  'category-options':()=>eventCategoryDialog(),
- 'status-options':()=>eventStatusDialog(),
+ 'status-options':EventSurface.statusDialog,
  'edit-reminders':()=>eventReminderDialog(),
  'set-status':async el=>{const e=currentEvent,value=el.dataset.status;if(e.rrule)await api('events/'+e.id+'/occurrence','POST',{occurrence:e.occurrence,revision:e.revision,scope:'one',changes:{status:value}});else await api('events/'+e.id,'PATCH',{revision:e.revision,status:value});await openEvent(e.id,e.occurrence)},
  'other-occurrences':()=>occurrenceDialog(),
