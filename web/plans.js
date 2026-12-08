@@ -11,17 +11,31 @@ const PlanUI=(()=>{
   const time=p.display_time?(p.timezone!==tz()?' · '+p.display_time+' '+tz()+' · '+p.date+' '+p.time+' '+p.timezone:' · '+p.display_time):'';
   return (deadline?(state.me.language==='ru'?'Дедлайн ':'Deadline '):'')+date+time;
  }
- function row(p){return `<div class="plan-row ${p.completed?'completed':''} ${p.overdue?'overdue':''}" data-plan-id="${esc(p.id)}"><button type="button" class="plan-check" data-action="plan-complete" data-id="${esc(p.id)}" role="checkbox" aria-checked="${p.completed}" aria-label="${esc(t(p.completed?'undoComplete':'completeEvent'))}">${p.completed?icon('check'):'<span></span>'}</button><button type="button" class="plan-open" data-action="plan-open" data-id="${esc(p.id)}"><strong>${esc(name(p))}</strong>${p.display_date?`<small>${esc(rowDate(p))}</small>`:''}</button><span class="plan-owner">${esc(ownerLabel(p))}</span></div>`}
+ function row(p,{inDay=false}={}){
+  const secondary=inDay?p.display_time:rowDate(p);
+  const owner=inDay&&p.owner!=='both'&&p.owner!==state.me.id
+   ?(state.me.language==='ru'?'Для партнёра':'For partner')
+   :ownerLabel(p);
+  return `<div class="plan-row ${p.completed?'completed':''} ${p.overdue?'overdue':''}" data-plan-id="${esc(p.id)}"><button type="button" class="plan-check" data-action="plan-complete" data-id="${esc(p.id)}" role="checkbox" aria-checked="${p.completed}" aria-label="${esc(t(p.completed?'undoComplete':'completeEvent'))}">${p.completed?icon('check'):'<span></span>'}</button><button type="button" class="plan-open" data-action="plan-open" data-id="${esc(p.id)}"><strong>${esc(name(p))}</strong>${secondary?`<small>${esc(secondary)}</small>`:''}</button><span class="plan-owner">${esc(owner)}</span></div>`;
+ }
  function pageView(){
   let html=`<section class="plans-page"><div class="row"><h1 class="grow">${t('plans')}</h1>${button('plan-toggle-filters',icon('filters'),`icon plan-filter-toggle ${planFilter||planQuery?'selected':''}`,`aria-label="${esc(t('filters'))}" aria-expanded="${planFiltersOpen}" aria-controls="plan-controls"`)}</div><div id="plan-controls" class="form-group plan-controls" ${planFiltersOpen?'':'hidden'}><form id="plan-search" role="search"><input name="q" type="search" value="${esc(planQuery)}" placeholder="${t('planSearch')}" aria-label="${t('planSearch')}"><button type="submit" class="icon" aria-label="${t('search')}">${icon('search')}</button></form><div class="plan-filters">${['','mine','both'].map(v=>button('plan-filter',t(v===''?'all':v==='mine'?'planMine':'planBoth'),v===planFilter?'selected':'',`data-owner="${v}" aria-pressed="${v===planFilter}"`)).join('')}</div></div>`;
   for(const [group,label] of [['overdue','planOverdue'],['today','planToday'],['upcoming','planUpcoming'],['none','planNone'],['completed','planCompleted']]){
    const rows=plans.filter(p=>p.group===group);if(!rows.length)continue;
    const title=`${t(label)} <span class="muted">${rows.length}</span>`;
-   html+=group==='completed'?`<details class="plan-completed" ${planCompletedOpen?'open':''}><summary>${title}</summary>${rows.map(row).join('')}</details>`:`<section class="plan-group"><h2>${title}</h2>${rows.map(row).join('')}</section>`;
+   html+=group==='completed'?`<details class="plan-completed" ${planCompletedOpen?'open':''}><summary>${title}</summary>${rows.map(p=>row(p)).join('')}</details>`:`<section class="plan-group"><h2>${title}</h2>${rows.map(p=>row(p)).join('')}</section>`;
   }
   return html+(plans.length?'':`<p class="empty">${t('planNoItems')}</p>`)+`<p class="privacy">${t('planPrivacy')}</p></section>`;
  }
- function dayBlock(){const rows=plans.filter(p=>p.display_date===selected);return rows.length?`<section class="plans-day" aria-label="${t('plansDay')}"><h2>${t('plansDay')}</h2>${rows.map(row).join('')}</section>`:''}
+ function dayBlock(){
+  const rows=plans.filter(p=>p.display_date===selected);
+  if(!rows.length)return '';
+  const count=rows.filter(p=>p.completed).length;
+  return `<details class="plans-day" ${planDayOpen?'open':''}>
+   <summary>${icon('checklist')}<span class="plans-day-title">${t('plansDay')}</span><span class="plans-day-count">${count}/${rows.length}</span>${icon('down')}</summary>
+   <div class="plans-day-rows">${rows.map(p=>row(p,{inDay:true})).join('')}</div>
+  </details>`;
+ }
  function detail(){const p=currentPlan;return `${button('plan-back','‹ '+t('back'),'plain back')}<section class="card plan-detail"><h1>${esc(name(p))}</h1><p class="${p.overdue?'plan-late':'muted'}">${esc(when(p))}${p.overdue?' · '+t('planOverdue'):''}</p><p>${t(p.owner==='both'?'planBoth':'planMine')} · ${t({none:'planNone',deadline:'planDeadline',scheduled:'planScheduled'}[p.type])}</p>${p.description?`<p class="plan-description">${esc(p.translations?.[state.me.language]?.description||p.description)}</p>`:''}${p.completed?`<p>${t('planDoneBy')} · ${esc((state.members||[]).find(m=>m.id===p.completed_by)?.name||'')} · ${esc(zoned(p.completed_at,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</p>`:''}<p>${t('planReminder')}: ${p.reminder?esc(p.reminder.datetime.replace('T',' ')+' · '+p.reminder.timezone):t('planNoReminder')}</p><div class="plan-detail-actions">${button('plan-complete',t(p.completed?'undoComplete':'completeEvent'),'primary',`data-id="${esc(p.id)}"`)}${button('plan-edit',t('edit'))}${button('plan-delete',t('delete'),'danger')}</div><details><summary>${t('planOriginal')}</summary><p class="plan-description">${esc(p.title)}${p.description?'\n\n'+esc(p.description):''}</p>${button('plan-translate',t('planTranslation'),'full')}</details></section>`}
  function field(label,control){return `<label class="plan-field"><span>${t(label)}</span>${control}</label>`}
  function fold(name,value){return `<select name="${name}">${[['','—'],['0',t('planFirst')],['1',t('planSecond')]].map(([v,l])=>`<option value="${v}" ${String(value??'')===v?'selected':''}>${l}</option>`).join('')}</select>`}
@@ -45,6 +59,13 @@ const PlanUI=(()=>{
  function install(){
   Object.assign(actions,{'plan-toggle-filters':()=>{planFiltersOpen=!planFiltersOpen;render();$('[data-action=plan-toggle-filters]')?.focus()},'plan-new':()=>{++fetchVersion;planReturn={tab,selected,view};currentPlan=null;planForm={title:'',description:'',language:state.me.language,translations:{},owner:'mine',type:'none',date:null,time:null,timezone:tz(),fold:null,reminder:null};page='plan-form';render()},'plan-open':el=>open(el.dataset.id),'plan-back':back,'plan-edit':()=>{++fetchVersion;planForm=structuredClone(currentPlan);page='plan-form';render()},'plan-complete':el=>complete(el.dataset.id||currentPlan.id),'plan-filter':async el=>{planFilter=el.dataset.owner;await loadData();render()},'plan-delete':async()=>{if(await confirmDialog(t('confirmDelete'))){await api('plans/'+currentPlan.id,'DELETE',{revision:currentPlan.revision,confirmed:true});await back()}},'plan-restore':async el=>{await api('plans/'+el.dataset.id+'/restore','POST',{revision:Number(el.dataset.revision)});await loadData();render()},'plan-purge':async el=>{if(await confirmDialog(t('confirmDelete'))){await api('plans/'+el.dataset.id,'DELETE',{revision:Number(el.dataset.revision),permanent:true,confirmed:true});await loadData();render()}},'plan-translate':async()=>{await api('plans/'+currentPlan.id+'/translate','POST',{});toast(t('translationQueued'))}});
   $('#app').addEventListener('change',e=>{if(!e.target.closest('#plan-form'))return;if(e.target.name==='type'){capture();render()}if(e.target.name==='has-reminder'){capture();planForm.reminder=e.target.checked?{datetime:'',timezone:tz(),fold:null}:null;render()}});
+  $('#app').addEventListener('click',e=>{
+   const summary=e.target.closest('.plans-day > summary');
+   if(!summary)return;
+   e.preventDefault();
+   const panel=summary.parentElement;
+   planDayOpen=panel.open=!panel.open;
+  });
   $('#app').addEventListener('toggle',e=>{if(e.target.matches('.plan-completed'))planCompletedOpen=e.target.open},true);
   $('#app').addEventListener('submit',async e=>{if(!['plan-form','plan-search'].includes(e.target.id))return;e.preventDefault();if(busy)return;busy=true;try{if(e.target.id==='plan-search'){planQuery=new FormData(e.target).get('q');await loadData();render()}else await save()}catch(error){const el=$('#plan-error');if(el)el.textContent=error.message;else toast(error.message)}finally{busy=false}});
  }

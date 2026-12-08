@@ -80,8 +80,8 @@ Object.assign(words.ru,{invalid_default_reminder:'Выберите одно на
 Object.assign(words.en,{invalid_default_reminder:'Choose one default reminder.',reminder:'Reminder',additionalReminder:'Another reminder',noReminder:'No reminder',remindBefore:'Before: ',reminderOther:'Other…',reminderAmount:'How far in advance',reminderUnit:'Time unit',reminderMinutes:'Minutes',reminderHours:'Hours',reminderDays:'Days',addReminder:'Add reminder',invalidCustomReminder:'Enter a whole interval from 1 minute to 365 days.',ambiguous_local_time_choose_fold:'Select the first or second occurrence under “When the clocks go back”.'});
 Object.assign(words.ru,{week_layout:'Вид недели',weekAgenda:'Список дня',weekThree:'Таймлайн · 3 дня',weekSeven:'Таймлайн · 7 дней'});
 Object.assign(words.en,{week_layout:'Week view',weekAgenda:'Day agenda',weekThree:'Timeline · 3 days',weekSeven:'Timeline · 7 days'});
-const icons={calendar:'<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/>',categories:'<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.4 1.4 0 0 1 0 2l-6.2 6.2a1.4 1.4 0 0 1-2 0z"/><circle cx="8" cy="8" r="1.4"/>',settings:'<path d="M10.3 2.5h3.4l.5 2.1 1.7.7 1.8-1.1 2.4 2.4-1.1 1.8.7 1.7 2.1.5v3.4l-2.1.5-.7 1.7 1.1 1.8-2.4 2.4-1.8-1.1-1.7.7-.5 2.1h-3.4l-.5-2.1-1.7-.7-1.8 1.1-2.4-2.4 1.1-1.8-.7-1.7-2.1-.5v-3.4l2.1-.5.7-1.7-1.1-1.8 2.4-2.4 1.8 1.1 1.7-.7z"/><circle cx="12" cy="12" r="3"/>',search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',filters:'<path d="M4 6h16M7 12h10M10 18h4"/>',prev:'<path d="M15 5l-7 7 7 7"/>',next:'<path d="M9 5l7 7-7 7"/>',plus:'<path d="M12 5v14M5 12h14"/>',repeat:'<path d="M4 8h15l-3-3M20 16H5l3 3M20 8v3M4 16v-3"/>',check:'<path d="M5 12l4 4L19 6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',pin:'<path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0z"/><circle cx="12" cy="10" r="2"/>',trash:'<path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/>',archive:'<rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v13h14V8M10 12h4"/>',close:'<path d="M6 6l12 12M6 18L18 6"/>'};
-Object.assign(icons,{edit:'<path d="m15 5 4 4M4 20l4-1 12-12a3 3 0 0 0-4-4L4 15z"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18"/>',language:'<path d="M3 5h12M9 3v2M5 8c1 4 4 6 8 8M13 5c-1 5-4 9-10 12M14 21l4-10 4 10M16 17h4"/>',refresh:'<path d="M20 7v5h-5M4 17v-5h5M19 12a7 7 0 0 0-12-6M5 12a7 7 0 0 0 12 6"/>'});
+const icons={calendar:'<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/>',categories:'<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.4 1.4 0 0 1 0 2l-6.2 6.2a1.4 1.4 0 0 1-2 0z"/><circle cx="8" cy="8" r="1.4"/>',settings:'<path d="M10.3 2.5h3.4l.5 2.1 1.7.7 1.8-1.1 2.4 2.4-1.1 1.8.7 1.7 2.1.5v3.4l-2.1.5-.7 1.7 1.1 1.8-2.4 2.4-1.8-1.1-1.7.7-.5 2.1h-3.4l-.5-2.1-1.7-.7-1.8 1.1-2.4-2.4 1.1-1.8-.7-1.7-2.1-.5v-3.4l2.1-.5.7-1.7-1.1-1.8 2.4-2.4 1.8 1.1 1.7-.7z"/><circle cx="12" cy="12" r="3"/>',search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',filters:'<path d="M3 4h18l-7 8v7l-4 2v-9z"/>',prev:'<path d="M15 5l-7 7 7 7"/>',next:'<path d="M9 5l7 7-7 7"/>',plus:'<path d="M12 5v14M5 12h14"/>',repeat:'<path d="M4 8h15l-3-3M20 16H5l3 3M20 8v3M4 16v-3"/>',check:'<path d="M5 12l4 4L19 6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',pin:'<path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0z"/><circle cx="12" cy="10" r="2"/>',trash:'<path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/>',archive:'<rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v13h14V8M10 12h4"/>',close:'<path d="M6 6l12 12M6 18L18 6"/>'};
+Object.assign(icons,{checklist:'<path d="m3 6 2 2 3-4m-5 9 2 2 3-4m-5 9 2 2 3-4M12 6h9m-9 7h9m-9 7h9"/>',edit:'<path d="m15 5 4 4M4 20l4-1 12-12a3 3 0 0 0-4-4L4 15z"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18"/>',language:'<path d="M3 5h12M9 3v2M5 8c1 4 4 6 8 8M13 5c-1 5-4 9-10 12M14 21l4-10 4 10M16 17h4"/>',refresh:'<path d="M20 7v5h-5M4 17v-5h5M19 12a7 7 0 0 0-12-6M5 12a7 7 0 0 0 12 6"/>'});
 const icon=name=>`<svg class="svg-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]||icons.calendar}</svg>`;
 Object.assign(words.ru,{applyFilters:'Применить'});Object.assign(words.en,{applyFilters:'Apply'});
 Object.assign(icons,{down:'<path d="M6 9l6 6 6-6"/>',list:'<circle cx="5" cy="6" r="1.5"/><path d="M10 6h10M10 12h10M10 18h10"/><circle cx="5" cy="12" r="1.5"/><circle cx="5" cy="18" r="1.5"/>',scroll:'<rect x="5" y="7" width="14" height="10" rx="2"/><path d="M5 3h14M5 21h14"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>'});
@@ -89,7 +89,7 @@ Object.assign(icons,{weekThree:'<rect x="3" y="3" width="18" height="18" rx="2"/
 const weekLayout=()=>state?.me?.week_layout||'agenda';
 const weekLayoutLabel=layout=>t({agenda:'weekAgenda',three:'weekThree',seven:'weekSeven'}[layout]);
 const radioSegment=(name,items,value)=>`<div class="segment radio-segment" role="group" aria-label="${esc(t(({category_id:'category','filter-category':'category','filter-owner':'owner','filter-status':'status','event-status':'status'}[name]||name)))}">${items.map(([v,l])=>`<label><input type="radio" name="${name}" value="${esc(v)}" ${v===value?'checked':''}><span>${esc(l)}</span></label>`).join('')}</div>`;
-let plans=[],planTrash=[],currentPlan=null,planForm=null,planReturn=null,planFilter='',planQuery='',planCompletedOpen=false,planFiltersOpen=false;
+let plans=[],planTrash=[],currentPlan=null,planForm=null,planReturn=null,planFilter='',planQuery='',planCompletedOpen=false,planFiltersOpen=false,planDayOpen=true;
 Object.assign(words.ru,PlanUI.words.ru);Object.assign(words.en,PlanUI.words.en);
 icons.plans='<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/>';
 let state=null,cfg={},events=[],categories=[],tab='calendar',page='main',selected='',view='day',query='',showSearch=false,showFilters=false;
@@ -226,6 +226,7 @@ function render(){
  const oldNavigation=$('.calendar-motion-page:not(.motion-preview) .navigation-content'),navigationPosition=oldNavigation?{tab:document.body.dataset.tab,top:oldNavigation.scrollTop}:null;
  monthResize?.disconnect();monthResize=null;
  const oldAgenda=$('.month-with-agenda,.day-checklist'),agendaPosition=oldAgenda?{day:oldAgenda.dataset.date,top:oldAgenda.scrollTop}:null;
+ const oldTimelinePlans=$('.timeline-plans'),timelinePlansPosition=oldTimelinePlans?{day:oldTimelinePlans.dataset.date,top:oldTimelinePlans.scrollTop}:null;
  const oldTimeline=$('.timeline'),timelinePosition=oldTimeline?{day:oldTimeline.dataset.range||oldTimeline.dataset.date,top:oldTimeline.scrollTop}:null;
  const oldMonths=$('.month-scroll'),monthPosition=oldMonths&&oldMonths.dataset.focus===selected?monthAnchor(oldMonths):null;
  applyTheme();let html='';
@@ -264,6 +265,7 @@ function render(){
  paint();
  if(page==='form'||page==='detail')$$('#event-form [data-panel],.event-detail [data-panel]').forEach(el=>{if(Object.hasOwn(formPanels,el.dataset.panel))el.open=formPanels[el.dataset.panel]});
  const agenda=$('.month-with-agenda,.day-checklist');if(agendaPosition&&agenda?.dataset.date===agendaPosition.day)agenda.scrollTop=agendaPosition.top;
+ const timelinePlans=$('.timeline-plans');if(timelinePlansPosition&&timelinePlans?.dataset.date===timelinePlansPosition.day)timelinePlans.scrollTop=timelinePlansPosition.top;
  if(page==='main'&&navigationPosition?.tab===tab){const content=$('.navigation-content');if(content)content.scrollTop=navigationPosition.top}
  if(page==='touchbar')mountTouchBar();
  if(page==='main'&&tab==='calendar'&&!query){positionTimeline(document,timelinePosition);mountMonthScroll(monthPosition)}
@@ -314,8 +316,9 @@ function calendarPage(){
  html+=`<div class="week-strip">${weekDays().map(d=>button('week-date',`${esc(dateLabel(d,{weekday:'short'}))}<span class="date-number">${Number(d.slice(-2))}</span>${weekIndicator(d)}`,`week-date ${d===selected?'selected':''} ${d===isoDay()?'today':''}`,`data-date="${d}" aria-pressed="${d===selected}"`)).join('')}</div><div class="agenda" data-date="${selected}"><div class="agenda-heading"><h2>${esc(dateLabel(selected,{weekday:'long',day:'numeric',month:'long'}))}</h2><small>${daily.length}</small></div>${taskList(daily)}</div>`;
  }
  }else{
- html+=PlanUI.dayBlock();
- html+=state.me.day_layout==='list'?dayChecklist():timeline();
+ const dayPlans=PlanUI.dayBlock();
+ if(state.me.day_layout==='list')html+=dayChecklist(dayPlans);
+ else html+=(dayPlans?`<div class="timeline-plans" data-date="${selected}">${dayPlans}</div>`:'')+timeline();
  }
  return html;
 }
@@ -324,7 +327,7 @@ function taskList(items){
  if(!daily.length)return empty();
  return `<div class="day-tasks">${daily.map(e=>{const attrs=`data-id="${esc(e.id)}" data-occ="${esc(e.occurrence||'')}"`;return `<div class="day-task ${e.status==='done'?'completed':''} ${e.status==='cancelled'?'cancelled-task':''}"><span class="day-task-stripe" data-bg="${esc(color(e.category_id))}"></span><button type="button" class="day-task-card" data-action="event" ${attrs}><span class="day-task-heading"><span class="day-task-title">${esc(title(e))}</span>${ownerAvatars(e.owner)}</span><span class="day-task-time">${icon('clock')}${esc(time(e))}${!e.all_day?' – '+esc(zoned(e.end_utc,{hour:'2-digit',minute:'2-digit'})):''}${e.rrule?' · ↻':''}</span><span class="day-task-meta"><span data-fg="${esc(color(e.category_id))}">${esc(catName(e.category_id))}</span>${e.status==='cancelled'?' · '+t('cancelled'):''}</span></button><span class="task-actions">${button('toggle-day-done',e.status==='done'?icon('check'):'','task-check',`${attrs} aria-label="${esc(t(e.status==='done'?'undoComplete':'completeEvent')+': '+title(e))}" aria-pressed="${e.status==='done'}"`)}</span></div>`}).join('')}</div>`;
 }
-function dayChecklist(){return `<section class="day-checklist" data-date="${selected}" aria-label="${t('dayList')}">${taskList(events.filter(e=>onDay(e,selected)))}</section>`}
+function dayChecklist(dayPlans){return `<section class="day-checklist" data-date="${selected}" aria-label="${t('dayList')}">${dayPlans}${taskList(events.filter(e=>onDay(e,selected)))}</section>`}
 function listedEvent(el){const e=events.find(e=>e.id===el.dataset.id&&(e.occurrence||'')===(el.dataset.occ||''));if(!e)throw new Error(t('revision_conflict'));return e}
 async function changeEventStatus(e,value){
  if(e.rrule)await api('events/'+e.id+'/occurrence','POST',{occurrence:e.occurrence,revision:e.revision,scope:'one',changes:{status:value}});
@@ -909,7 +912,7 @@ $('#app').addEventListener('input',e=>{if(e.target.id==='search'){query=e.target
 async function login(demoUser='1'){
  const response=await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg.demo?{demo_user:demoUser}:{init_data:tg?.initData||''})});
  const result=await response.json();if(!response.ok)throw new Error(t(result.error));token=result.token;state=result.state;
- plans=[];planTrash=[];currentPlan=null;planForm=null;planReturn=null;planFilter='';planQuery='';planFiltersOpen=false;navigationCache.clear();
+ plans=[];planTrash=[];currentPlan=null;planForm=null;planReturn=null;planFilter='';planQuery='';planFiltersOpen=false;planDayOpen=true;navigationCache.clear();
  selected=isoDay();view='day';monthWindow=[];filter={owner:'',category:'',status:''};query='';page='main';tab='calendar';
  // A signed Telegram start_param is used only as an invite token, never as identity.
  const start=tg?.initDataUnsafe?.start_param;
