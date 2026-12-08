@@ -10,8 +10,7 @@
 
 /* The day list shares one scrollport. Timeline gives long plan lists their own space
    so the time grid keeps its existing scroll position and gestures. */
-/* Keep day content above the floating buttons when the plans panel is present. */
-.calendar-shell .day-checklist:has(> .plans-day),
+/* Reserve space for the floating buttons below the timeline when plans are present. */
 .calendar-shell .timeline-plans ~ .timeline {
   padding-bottom: var(--space-2);
   scroll-padding-bottom: var(--space-2);
@@ -19,7 +18,6 @@
 .calendar-shell .calendar-motion-page:has(> .timeline-plans) {
   padding-bottom: var(--calendar-clearance);
 }
-.calendar-shell .day-checklist:has(> .plans-day) { margin-bottom: var(--calendar-clearance); }
 
 .timeline-plans {
   flex: none;

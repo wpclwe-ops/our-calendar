@@ -17,8 +17,8 @@ const expectedVersion=readFileSync(join(__dirname,'../pyproject.toml'),'utf8').m
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'Europe/Warsaw'});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('https://telegram.org/**',r=>r.abort());
   await page.goto('http://127.0.0.1:8022');await page.waitForSelector('.fab');
-  const originalDesign=await page.locator('.bottom-nav').evaluate(el=>({background:getComputedStyle(el).backgroundColor,radius:getComputedStyle(el).borderRadius}));
   await page.locator('.bottom-nav [data-tab=settings]').click();await page.waitForSelector('.settings-menu');
+  const originalDesign=await page.locator('.bottom-nav').evaluate(el=>({background:getComputedStyle(el).backgroundColor,radius:getComputedStyle(el).borderRadius}));
   const order=await page.locator('.settings-menu [data-action=settings-open]').evaluateAll(nodes=>nodes.map(x=>x.dataset.section));
   assert.deepEqual(order,['pair','appearance','language','views','events','connections','data','service','advanced']);
   assert.equal(await page.locator('.settings-menu [data-action=settings-open] small').count(),9);
@@ -74,7 +74,7 @@ const expectedVersion=readFileSync(join(__dirname,'../pyproject.toml'),'utf8').m
    assert.ok(alignment.left<1&&alignment.right<1,'settings groups align with navigation at '+width+': '+JSON.stringify(alignment));
    for(const section of order){await open(section);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'settings overflow '+section+' '+width);await back();}
   }
-  assert.deepEqual(errors,[]);console.log('PASS: settings navigation, descriptions, own identity isolation, shared avatar/date, two/custom/start defaults, view previews, personal toggles, memory clear, RU/EN widths, unchanged default navigation style');
+  assert.deepEqual(errors,[]);console.log('PASS: settings navigation, descriptions, own identity isolation, shared avatar/date, two/custom/start defaults, view previews, personal toggles, memory clear, RU/EN widths, restored settings navigation style');
  }finally{await browser?.close();server.kill('SIGTERM');await new Promise(r=>server.once('exit',r));rmSync(dir,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});
 

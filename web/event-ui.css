@@ -83,6 +83,12 @@ body[data-page=form] .shell,body[data-page=detail] .shell{max-width:480px;paddin
 .surface-modal .modal-header h2{font-size:18px;font-weight:500}
 .surface-modal .modal-header button{display:grid;place-items:center;border-radius:50%;width:36px;min-height:36px;background:var(--bg);color:var(--muted);padding:7px}
 .surface-modal .modal-header svg{width:16px}
+.event-status-backdrop .modal-header{margin-bottom:var(--space-2)}
+.event-status-backdrop .modal-header button{width:44px;min-height:44px}
+.event-status-picker .status-choice{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);width:100%;min-height:48px;padding:0 var(--space-1);border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--ink);text-align:left;font-size:15px}
+.event-status-picker .status-choice:last-child{border-bottom:0}
+.event-status-picker .status-choice[aria-pressed=true]{opacity:1}
+.event-status-picker .status-choice svg{width:18px;height:18px;flex:none;color:var(--accent)}
 .surface-check-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .surface-check{display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 12px;background:var(--bg);border-radius:13px;font-size:14px;color:var(--ink);margin:9px 0;font-weight:400}
 .surface-check-grid .surface-check{margin:0}

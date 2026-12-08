@@ -1,8 +1,13 @@
-/* Layout for settings only; the existing material, colour and type system stays intact. */
+/* Settings layout and material. */
 .settings-menu-gap{height:var(--space-6)}
 .settings-menu .settings-links:has(+.settings-menu-gap){margin-bottom:0}
 .settings-menu .setting-link small,.settings-section .setting-link small{display:block;margin-top:4px;line-height:1.45;white-space:normal}
 .settings-menu .setting-link,.settings-section .setting-link{text-align:left}
+.settings-menu .setting-link>.grow>small{color:var(--muted);opacity:1}
+body[data-tab=settings] .bottom-nav{border:1px solid var(--line);background:var(--card);box-shadow:0 4px 15px #25163412}
+@supports (backdrop-filter:blur(8px)) or (-webkit-backdrop-filter:blur(8px)){
+ body[data-tab=settings]:not(.reduce-transparency) .bottom-nav{background:color-mix(in srgb,var(--card) 90%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+}
 .settings-menu .avatar{object-fit:cover}
 .settings-section .padded>label{margin-bottom:var(--space-4)}
 .settings-section .padded label>:is(input,select,textarea){margin-top:var(--space-2)}
@@ -32,6 +37,6 @@
 .settings-view-mini.seven{grid-template-columns:repeat(7,1fr);gap:2px}
 .settings-view-mini.month{grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(4,1fr);gap:2px}
 .settings-view-mini.weeks{grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(2,1fr);gap:2px}
-/* This user-selected accessibility mode is the only opt-in material change. */
+/* The personal transparency preference keeps navigation and panels opaque. */
 body.reduce-transparency :is(.form-group,.card,.bottom-nav,.calendar-tools .icon,.today-btn,.fab,.modal){background-color:var(--card)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 
