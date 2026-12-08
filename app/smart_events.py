@@ -6,6 +6,7 @@ No provider client is available to this module.
 """
 from copy import deepcopy
 from datetime import timedelta
+import logging
 import math
 import random
 import re
@@ -14,7 +15,11 @@ from difflib import SequenceMatcher
 from .service import dump, load, uid
 from .security import require, Problem, digest
 from .recurrence import stamp, utcnow
-from .ai_client import OpenAIClient, INSTRUCTIONS, PROMPT_VERSION
+from .ai_client import OpenAIClient, INSTRUCTIONS, PROMPT_VERSION, valid_score
+
+log = logging.getLogger(__name__)
+OPERATIONS = ('translate', 'titles', 'categorize')
+TRANSIENT_ERRORS = {'smart_unavailable', 'smart_rate_limited', 'smart_incomplete', 'smart_auth_error'}
 
 DEFAULTS = {'consent': False, 'translate': True, 'titles': True, 'categorize': True, 'mode': 'suggest',
             'remember': True, 'include_internal': False, 'display_short': True}
@@ -86,6 +91,31 @@ def manual_edit(data, previous, changes):
     if not previous or (text_changed and meta.get('source',{}).get('provider')=='local'):
         meta['source']={'title':data.get('title',''),'description':data.get('description',''),'provider':'local'}
     data['smart'] = meta
+
+
+def missing_outputs(data, settings):
+    meta = metadata(data)
+    missing = set()
+    for lang in ('ru', 'en'):
+        if settings['translate']:
+            translation = data.get('translations', {}).get(lang, {})
+            for field in ('title', 'description'):
+                key = f'{lang}.{field}'
+                protection = meta['fields'][key]
+                if data.get(field) and not protection['manual'] and (
+                        protection.get('stale') or not translation.get(field)):
+                    missing.add(key)
+        if settings['titles']:
+            key = f'{lang}.short_title'
+            protection = meta['fields'].get(key, {})
+            if not protection.get('manual') and (key not in meta['fields'] or protection.get('stale')):
+                missing.add(key)
+    category = meta['category']
+    if settings['categorize'] and not data.get('category_id') and not category.get('manual'):
+        if 'context_hash' not in category or (settings['auto'] and category.get('suggestion')
+                and not category.get('ambiguous') and category.get('confidence', 0) >= .95):
+            missing.add('category')
+    return missing
 
 
 def source_changed(data):
@@ -188,9 +218,34 @@ def related_rule(rule, title):
             SequenceMatcher(None, a, b).ratio() >= .75)
 
 
+DETAIL_PATTERN = re.compile(
+    r'(?P<url>https?://[^\s<>]+)|(?P<flight>\b[A-Z]{2}[ ]?\d{2,5}\b)'
+    r'|(?P<time>\b(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*(?i:am|pm)\b)?)(?![:\d])'
+    r'|(?P<number>(?<!\w)[+−-]?\d+(?:[.,:]\d+)*)')
+
+
 def critical_details(text):
-    # Conservative, language-independent checks. Semantic correctness still needs evaluation.
-    return set(re.findall(r'https?://[^\s<>]+|\b[A-Z]{2}\s?\d{2,5}\b|\b\d+(?:[.,:]\d+)*\b', text))
+    details = set()
+    for match in DETAIL_PATTERN.finditer(text):
+        kind, token = match.lastgroup, match.group()
+        if kind == 'time':
+            hours, suffix = token.split(':', 1)
+            hour, minute = int(hours), int(suffix[:2])
+            period = suffix[2:].strip().lower()
+            if period and 1 <= hour <= 12:
+                hour = hour % 12 + (12 if period == 'pm' else 0)
+            details.add((kind, hour, minute))
+        elif kind == 'number':
+            token = token.replace('−', '-')
+            # Three digits after a separator can mean grouping or decimals.
+            if re.fullmatch(r'[+-]?\d+,\d{1,2}', token):
+                token = token.replace(',', '.')
+            details.add((kind, token))
+        elif kind == 'flight':
+            details.add((kind, token.replace(' ', '')))
+        else:
+            details.add((kind, token))
+    return details
 
 
 def _payload(c, row, data, settings):
@@ -208,11 +263,13 @@ def _payload(c, row, data, settings):
                'related_examples': [{k:r[k] for k in ('match','category_id') if k in r} for r in related]}
     require(len(dump(payload).encode()) <= 150000, 'smart_input_too_large', 422)
     fingerprint = digest(dump({'input':payload,'settings':settings,'protected':metadata(data), 'prompt':PROMPT_VERSION}))
-    cache_hash = digest(dump({'input':payload, 'prompt':PROMPT_VERSION}))
+    cache_hash = digest(dump({'input':payload, 'prompt':PROMPT_VERSION,
+                              'operations':{key:settings[key] for key in OPERATIONS}}))
     return payload, fingerprint, cache_hash, rules
 
 
-def enqueue(c, config, event_id, force=False, replace_fields=None, only_occurrence=None):
+def enqueue(c, config, event_id, force=False, replace_fields=None, only_occurrence=None,
+            retry_failed=False, fill_missing=False):
     row = c.execute('SELECT * FROM events WHERE id=?', (event_id,)).fetchone()
     if not row or row['deleted_at']:
         return False
@@ -226,11 +283,13 @@ def enqueue(c, config, event_id, force=False, replace_fields=None, only_occurren
             continue
         current, data, _ = scoped
         settings = _allowed(c,config,current,data)
-        if not settings or not (settings['translate'] or settings['titles'] or settings['categorize']):
+        if not settings or not any(settings[key] for key in OPERATIONS):
             continue
         payload, fingerprint, cache_hash, _ = _payload(c,current,data,settings)
         old = c.execute('SELECT * FROM smart_jobs WHERE event_id=? AND occurrence=?', (event_id,occurrence)).fetchone()
-        if not force and old and old['input_hash']==fingerprint and old['state'] in ('pending','running','retry_wait','ready','failed','budget_paused'):
+        if (not force and old and old['input_hash']==fingerprint
+                and old['state'] in ('pending','running','retry_wait','ready','failed','budget_paused')
+                and not (retry_failed and old['state']=='failed')):
             handled = True
             continue
         token = uid()
@@ -238,7 +297,9 @@ def enqueue(c, config, event_id, force=False, replace_fields=None, only_occurren
             VALUES(?,?,?,?,?,?,?,'pending',?) ON CONFLICT(event_id,occurrence) DO UPDATE SET
             generation=excluded.generation,input_hash=excluded.input_hash,cache_hash=excluded.cache_hash,
             payload=excluded.payload,state='pending',attempts=0,error=NULL,next_at=excluded.next_at,lease_until=NULL''',
-            (event_id,occurrence,row['calendar_id'],token,fingerprint,cache_hash,dump({'input':payload,'settings':settings,'replace_fields':replace_fields or [],'force':force}),stamp()))
+            (event_id,occurrence,row['calendar_id'],token,fingerprint,cache_hash,
+             dump({'input':payload,'settings':settings,'replace_fields':replace_fields or [],
+                   'force':force,'fill_missing':fill_missing}),stamp()))
         handled = True
     if handled:
         c.execute("UPDATE translation_jobs SET state='cancelled' WHERE kind='event' AND resource_id=?", (event_id,))
@@ -271,11 +332,57 @@ def validate_result(result, payload):
     return result
 
 
+def event_sections(result, payload, settings, errors):
+    require(isinstance(result, dict), 'smart_invalid_response', 502)
+    sections = {}
+    languages = result.get('languages')
+    if isinstance(languages, list) and len(languages) <= 12 and all(
+            isinstance(value, str) and len(value) <= 32 for value in languages):
+        sections['languages'] = languages
+    for lang in ('ru', 'en'):
+        if settings['translate']:
+            translations = result.get('translations')
+            translation = translations.get(lang) if isinstance(translations, dict) else None
+            for field, limit in (('title', 300), ('description', 20000)):
+                stage = f'translate.{lang}.{field}'
+                value = translation.get(field) if isinstance(translation, dict) else None
+                if (not isinstance(value, str) or len(value) > limit
+                        or bool(value.strip()) != bool(payload[field].strip())):
+                    errors[stage] = 'smart_invalid_response'
+                elif not critical_details(payload[field]) <= critical_details(value):
+                    errors[stage] = 'smart_detail_loss'
+                else:
+                    sections.setdefault('translations', {}).setdefault(lang, {})[field] = value
+        if settings['titles'] and 'source_title' not in errors:
+            titles, scores = result.get('short_titles'), result.get('short_confidence')
+            title = titles.get(lang) if isinstance(titles, dict) else None
+            score = scores.get(lang) if isinstance(scores, dict) else None
+            if (not isinstance(titles, dict) or lang not in titles or not valid_score(score)
+                    or (title is not None and (not isinstance(title, str) or not 0 < len(title.strip()) <= 300))):
+                errors[f'short_title.{lang}'] = 'smart_invalid_response'
+            else:
+                sections.setdefault('short_titles', {})[lang] = title if score >= .9 else None
+    if settings['categorize']:
+        category = result.get('category_id')
+        score, ambiguous = result.get('category_confidence'), result.get('ambiguous')
+        if 'category_id' not in result or (category is not None and (
+                not isinstance(category, str) or category not in {v['id'] for v in payload['categories']})):
+            errors['categorize'] = 'smart_invalid_category'
+        elif not valid_score(score) or type(ambiguous) is not bool:
+            errors['categorize'] = 'smart_invalid_response'
+        else:
+            evidence = result.get('category_evidence')
+            evidence = evidence if isinstance(evidence, str) and len(evidence) <= 300 else ''
+            sections['category'] = category, score, ambiguous, evidence
+    return sections
+
+
 class SmartEvents:
     def __init__(self, service, transport=None):
         self.s = service
         self.config = service.config
-        self.transport = transport or OpenAIClient(self.config)
+        self.transport = transport
+        self.client = OpenAIClient(self.config)
 
     def status(self, actor):
         with self.s.db.transaction() as c:
@@ -314,9 +421,9 @@ class SmartEvents:
                 row=self.s.event_row(c,actor,event_id)
                 require(row['revision']==known[event_id]['revision'],'revision_conflict',409)
                 require(_allowed(c,self.config,row,load(row['data'])),'smart_consent_required',403)
-            for event_id in ids:enqueue(c,self.config,event_id)
+            queued = sum(enqueue(c,self.config,event_id,retry_failed=True) for event_id in ids)
             c.execute('DELETE FROM smart_previews WHERE id=?',(preview_id,))
-        return {'queued':len(ids)}
+        return {'queued':queued}
 
     def request(self, actor, event_id, occurrence='', replace_fields=None):
         allowed = {l+'.'+f for l in ('ru','en') for f in ('title','description','short_title')}
@@ -427,109 +534,182 @@ class SmartEvents:
                 payload['data']=notice_data
                 c.execute('UPDATE outbox SET payload=? WHERE id=?',(dump(payload),notice['id']))
 
+    def _apply_sections(self, data, sections, payload, settings, rules, options):
+        meta = metadata(data)
+        replace = options.get('replace_fields', [])
+        missing = missing_outputs(data, settings) if options.get('fill_missing') else None
+        translations = deepcopy(data.get('translations', {}))
+        for lang, values in sections.get('translations', {}).items():
+            for field, value in values.items():
+                key = f'{lang}.{field}'
+                if missing is not None and key not in missing:
+                    continue
+                if not meta['fields'][key]['manual'] or key in replace:
+                    translations.setdefault(lang, {'title': '', 'description': ''})[field] = value
+                    meta['fields'][key] = {'manual': False, 'stale': False}
+        for lang, translation in translations.items():
+            fields = [meta['fields'][f'{lang}.{key}'] for key in ('title', 'description')]
+            translation['manual'] = any(field['manual'] for field in fields)
+            translation['stale'] = any(field.get('stale') for field in fields)
+        data['translations'] = translations
+
+        for lang, title in sections.get('short_titles', {}).items():
+            key = f'{lang}.short_title'
+            if (missing is None or key in missing) and (not meta['fields'].get(key, {}).get('manual') or key in replace):
+                remembered = {r['short_titles'][lang] for r in rules if r.get('short_titles', {}).get(lang)}
+                meta['short_titles'][lang] = next(iter(remembered)) if len(remembered) == 1 else '' if remembered else title or ''
+                meta['fields'][key] = {'manual': False, 'stale': False}
+
+        if 'category' in sections and not meta['category'].get('manual') and (missing is None or 'category' in missing):
+            cat, confidence, ambiguous, evidence = sections['category']
+            choices = {r['category_id'] for r in rules if 'category_id' in r}
+            candidates = payload['categories']
+            if len(choices) > 1:
+                cat, ambiguous = None, True
+            elif len(choices) == 1:
+                choice = next(iter(choices))
+                if choice is None or choice in {v['id'] for v in candidates}:
+                    cat, confidence, ambiguous = choice, 1, False
+            meta['category'] = {'manual': False, 'origin': 'ai', 'suggestion': cat, 'confidence': confidence,
+                                'ambiguous': ambiguous, 'context_hash': digest(dump(candidates))}
+            original = [f" {normalized_title(payload[key])} " for key in ('title', 'description')]
+            names = [v['id'] for v in candidates if any(
+                len(term := normalized_title(name)) >= 4 and any(f' {term} ' in text for text in original)
+                for name in (v['name'], *v['translations'].values()))]
+            quote = normalized_title(evidence)
+            grounded = (len(choices) == 1 or names == [cat]
+                        or not names and len(quote) >= 4 and any(f' {quote} ' in text for text in original))
+            if cat and settings['auto'] and confidence >= .95 and not ambiguous and grounded:
+                data['category_id'] = cat
+                meta['category']['origin'] = 'ai_auto'
+        if 'languages' in sections:
+            meta['languages'] = sections['languages']
+        data['smart'] = meta
+
+    def _finish(self, c, job, errors, fingerprint):
+        for stage, code in errors.items():
+            log.warning('Smart Events stage=%s code=%s', stage, code)
+        code = next(iter(errors.values()), None)
+        now = utcnow()
+        retry = bool(TRANSIENT_ERRORS.intersection(errors.values())) and job['attempts'] + 1 < 3
+        delay = 30 * 2 ** job['attempts'] + random.randint(0, 10)
+        if 'smart_auth_error' in errors.values():
+            delay = 300
+            c.execute("""INSERT INTO runtime VALUES('smart_auth_retry',?)
+                ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                      (dump({'until': stamp(now + timedelta(seconds=delay)),
+                             'config': digest(self.config.openai_api_key + self.config.openai_model)}),))
+        c.execute("""INSERT INTO runtime VALUES('smart_last_result',?)
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                  (dump({'state': code or 'ready', 'checked_at': stamp(now)}),))
+        c.execute("""UPDATE smart_jobs SET state=?,error=?,lease_until=NULL,next_at=?,input_hash=?
+            WHERE event_id=? AND occurrence=? AND generation=?""",
+                  ('retry_wait' if retry else 'failed' if errors else 'ready', code,
+                   stamp(now + timedelta(seconds=delay)) if errors else stamp(now), fingerprint,
+                   job['event_id'], job['occurrence'], job['generation']))
+
     def process(self):
         if not self.config.openai_api_key:
             return
         with self.s.db.transaction() as c:
-            blocked=c.execute("SELECT value FROM runtime WHERE key='smart_blocked_config'").fetchone()
-            if blocked and blocked['value']==digest(self.config.openai_api_key+self.config.openai_model):return
+            pause = c.execute("SELECT value FROM runtime WHERE key='smart_auth_retry'").fetchone()
+            if pause:
+                pause = load(pause['value'])
+                if pause['until'] > stamp() and pause['config'] == digest(self.config.openai_api_key + self.config.openai_model):
+                    return
             c.execute("UPDATE smart_jobs SET state='pending',next_at=? WHERE state='budget_paused'",(stamp(),))
             c.execute("DELETE FROM smart_cache WHERE expires_at<?",(stamp(),))
             c.execute("UPDATE smart_jobs SET state=CASE WHEN attempts>=3 THEN 'failed' ELSE 'retry_wait' END,lease_until=NULL WHERE state='running' AND lease_until<=?",(stamp(),))
-            job=c.execute("""SELECT j.* FROM smart_jobs j JOIN calendars ca ON ca.id=j.calendar_id
+            job = c.execute("""SELECT j.* FROM smart_jobs j JOIN calendars ca ON ca.id=j.calendar_id
                 WHERE ca.state='active' AND j.state IN ('pending','retry_wait') AND j.next_at<=? ORDER BY j.next_at LIMIT 1""",(stamp(),)).fetchone()
-            if not job:return
-            job=dict(job);scoped=_scope(c,job['event_id'],job['occurrence'])
-            if not scoped or not (settings:=_allowed(c,self.config,scoped[0],scoped[1])):
-                c.execute("UPDATE smart_jobs SET state='cancelled' WHERE event_id=? AND occurrence=?",(job['event_id'],job['occurrence']));return
-            row,data,patch=scoped
-            try:payload,fingerprint,cache_hash,rules=_payload(c,row,data,settings)
+            if not job:
+                return
+            job = dict(job)
+            scope = job['event_id'], job['occurrence']
+            options = load(job['payload'])
+            scoped = _scope(c, *scope)
+            if not scoped or not (settings := _allowed(c, self.config, scoped[0], scoped[1])) or not any(settings[k] for k in OPERATIONS):
+                c.execute("UPDATE smart_jobs SET state='cancelled' WHERE event_id=? AND occurrence=?", scope)
+                return
+            row, data, _ = scoped
+            try:
+                payload, fingerprint, cache_hash, _ = _payload(c, row, data, settings)
             except Problem as exc:
-                c.execute("UPDATE smart_jobs SET state='failed',error=? WHERE event_id=? AND occurrence=?",(exc.code,row['id'],job['occurrence']));return
-            if fingerprint!=job['input_hash']:
-                enqueue(c,self.config,row['id']);return
-            cached=None if load(job['payload']).get('force') else c.execute('SELECT result FROM smart_cache WHERE calendar_id=? AND hash=? AND model=? AND expires_at>?',(row['calendar_id'],cache_hash,self.config.openai_model,stamp())).fetchone()
-            reservation=None
+                self._finish(c, job, {'payload': exc.code}, job['input_hash'])
+                return
+            if fingerprint != job['input_hash']:
+                enqueue(c, self.config, row['id'], only_occurrence=job['occurrence'],
+                        replace_fields=options.get('replace_fields'), fill_missing=options.get('fill_missing', False))
+                return
+            enabled = settings
+            if options.get('fill_missing'):
+                missing = missing_outputs(data, settings)
+                enabled = {**settings, 'translate': any(not key.endswith('.short_title') and key != 'category' for key in missing),
+                           'titles': any(key.endswith('.short_title') for key in missing), 'categorize': 'category' in missing}
+                if not any(enabled[k] for k in OPERATIONS):
+                    self._finish(c, job, {}, fingerprint)
+                    return
+                if not enabled['categorize']:
+                    payload = {**payload, 'categories': [], 'confirmed_rules': [], 'related_examples': []}
+            cached = None
+            if not (options.get('force') or options.get('fill_missing')):
+                cached = c.execute('SELECT result FROM smart_cache WHERE calendar_id=? AND hash=? AND model=? AND expires_at>?',
+                                   (row['calendar_id'], cache_hash, self.config.openai_model, stamp())).fetchone()
+            reservation = None
             if not cached:
-                # UTF-8 bytes conservatively bound input tokens; all retries reserve again.
-                rate_in,rate_out=PRICES[self.config.openai_model]
-                reserved=2*((len(dump(payload).encode())+len(INSTRUCTIONS.encode())+6000)*rate_in*1.25+self.config.openai_max_output_tokens*rate_out)/1000000
-                month=stamp()[:7]
-                reservation=uid()
-                c.execute('INSERT INTO smart_usage(id,month,reserved,model,state,calendar_id) VALUES(?,?,?,?,?,?)',(reservation,month,reserved,self.config.openai_model,'reserved',row['calendar_id']))
-            c.execute("UPDATE smart_jobs SET state='running',attempts=attempts+1,lease_until=? WHERE event_id=? AND occurrence=?",(stamp(utcnow()+timedelta(minutes=2)),row['id'],job['occurrence']))
+                rate_in, rate_out = PRICES[self.config.openai_model]
+                reserved = (1 + enabled['titles']) * ((len(dump(payload).encode()) + len(INSTRUCTIONS.encode()) + 6000)
+                    * rate_in * 1.25 + self.config.openai_max_output_tokens * rate_out) / 1000000
+                reservation = uid()
+                c.execute('INSERT INTO smart_usage(id,month,reserved,model,state,calendar_id) VALUES(?,?,?,?,?,?)',
+                          (reservation, stamp()[:7], reserved, self.config.openai_model, 'reserved', row['calendar_id']))
+            c.execute("UPDATE smart_jobs SET state='running',attempts=attempts+1,lease_until=? WHERE event_id=? AND occurrence=?",
+                      (stamp(utcnow()+timedelta(minutes=2)), *scope))
+        errors = {}
         try:
-            if cached:result=load(cached['result']);usage={}
-            else:result,usage=self.transport.process(payload)
-            result=validate_result(result,payload)
+            if cached:
+                result, usage = load(cached['result']), {}
+            elif self.transport:
+                result, usage = self.transport.process(payload)
+            else:
+                result, usage, errors = self.client.process_event(payload, enabled)
+            sections = event_sections(result, payload, enabled, errors)
             with self.s.db.transaction() as c:
                 if reservation:
-                    # Informational conservative estimate; it never gates processing.
-                    c.execute("UPDATE smart_usage SET state='completed',usage=? WHERE id=?",(dump({k:v for k,v in usage.items() if k in ('input_tokens','output_tokens','total_tokens') and type(v) is int}),reservation))
-                fresh=c.execute('SELECT * FROM smart_jobs WHERE event_id=? AND occurrence=?',(job['event_id'],job['occurrence'])).fetchone()
-                scoped=_scope(c,job['event_id'],job['occurrence'])
-                if not fresh or fresh['generation']!=job['generation'] or fresh['state']!='running' or not scoped:return
-                row,data,patch=scoped
-                settings=_allowed(c,self.config,row,data)
-                if not settings:
-                    c.execute("UPDATE smart_jobs SET state='cancelled' WHERE event_id=? AND occurrence=?",(row['id'],job['occurrence']));return
-                new_payload,new_hash,_,rules=_payload(c,row,data,settings)
-                if new_hash!=job['input_hash']:
-                    enqueue(c,self.config,row['id']);return
-                c.execute('INSERT INTO smart_cache VALUES(?,?,?,?,?) ON CONFLICT(calendar_id,hash,model) DO UPDATE SET result=excluded.result,expires_at=excluded.expires_at',
-                          (row['calendar_id'],cache_hash,self.config.openai_model,dump(result),stamp(utcnow()+timedelta(days=30))))
-                meta=metadata(data);replace=load(job['payload']).get('replace_fields',[])
-                if settings['translate'] or settings['titles']:
-                    translations=deepcopy(data.get('translations',{}))
-                    for lang in ('ru','en'):
-                        tr=translations.setdefault(lang,{'title':'','description':''})
-                        for field in ('title','description'):
-                            key=lang+'.'+field
-                            if settings['translate'] and (not meta['fields'][key]['manual'] or key in replace):
-                                tr[field]=result['translations'][lang][field]
-                                meta['fields'][key]={'manual':False,'stale':False}
-                        key=lang+'.short_title'
-                        if settings['titles'] and (not meta['fields'].get(key,{}).get('manual') or key in replace):
-                            short=result['short_titles'][lang] if result['short_confidence'][lang]>=0.9 else None
-                            rule_shorts={r.get('short_titles',{}).get(lang) for r in rules if r.get('short_titles',{}).get(lang)}
-                            meta['short_titles'][lang]=next(iter(rule_shorts)) if len(rule_shorts)==1 else '' if len(rule_shorts)>1 else short or ''
-                            meta['fields'][key]={'manual':False,'stale':False}
-                        tr['manual']=any(meta['fields'][lang+'.'+f]['manual'] for f in ('title','description'))
-                        tr['stale']=any(meta['fields'][lang+'.'+f].get('stale',False) for f in ('title','description'))
-                    data['translations']=translations
-                if settings['categorize'] and not meta['category'].get('manual'):
-                    cat=result['category_id'];conf=result['category_confidence'];ambiguous=result['ambiguous']
-                    rule_choices={r['category_id'] for r in rules if 'category_id' in r}
-                    if len(rule_choices)>1:cat=None;ambiguous=True
-                    elif len(rule_choices)==1:
-                        choice=next(iter(rule_choices))
-                        if choice is None or choice in {v['id'] for v in payload['categories']}:cat=choice;conf=1;ambiguous=False
-                    meta['category']={'manual':False,'origin':'ai','suggestion':cat,'confidence':conf,'ambiguous':ambiguous,'context_hash':digest(dump(payload['categories']))}
-                    # Related examples guide suggestions; they never authorize unattended assignment.
-                    candidates = payload['categories']
-                    text = normalized_title(payload['title']+' '+payload['description'])
-                    supported = [v['id'] for v in candidates if any(
-                        len(normalized_title(term)) >= 4 and normalized_title(term) in text
-                        for term in [v['name'], *v['translations'].values()])]
-                    grounded = len(rule_choices)==1 or supported==[cat]
-                    if cat and settings['auto'] and conf>=0.95 and not ambiguous and grounded:
-                        data['category_id']=cat;meta['category']['origin']='ai_auto'
-                meta['languages']=result['languages'];meta['input_hash']=cache_hash
-                data['smart']=meta
-                self.s.validate_event(c,dict(c.execute('SELECT * FROM calendars WHERE id=?',(row['calendar_id'],)).fetchone()),data)
-                self._store(c,row,job['occurrence'],data,patch,background=True)
-                c.execute("INSERT INTO runtime VALUES('smart_last_result',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(dump({'state':'ready','checked_at':stamp()}),))
-                # Fingerprint includes manual metadata. Save final state to avoid requeueing on time-only edits.
-                _,final_hash,_,_=_payload(c,row,data,settings)
-                c.execute("UPDATE smart_jobs SET state='ready',error=NULL,lease_until=NULL,input_hash=? WHERE event_id=? AND occurrence=? AND generation=?",(final_hash,row['id'],job['occurrence'],job['generation']))
-        except (Problem,ValueError,KeyError,TypeError) as exc:
-            code=exc.code if isinstance(exc,Problem) else 'smart_invalid_response'
-            retry=code in ('smart_unavailable','smart_rate_limited','smart_incomplete') and job['attempts']+1<3
+                    c.execute("UPDATE smart_usage SET state='completed',usage=? WHERE id=?",
+                              (dump({k:v for k,v in usage.items() if k in ('input_tokens','output_tokens','total_tokens') and type(v) is int}), reservation))
+                fresh = c.execute('SELECT * FROM smart_jobs WHERE event_id=? AND occurrence=?', scope).fetchone()
+                scoped = _scope(c, *scope)
+                if not fresh or fresh['generation'] != job['generation'] or fresh['state'] != 'running' or not scoped:
+                    return
+                row, data, patch = scoped
+                settings = _allowed(c, self.config, row, data)
+                if not settings or not any(settings[k] for k in OPERATIONS):
+                    c.execute("UPDATE smart_jobs SET state='cancelled' WHERE event_id=? AND occurrence=?", scope)
+                    return
+                _, new_hash, _, rules = _payload(c, row, data, settings)
+                if new_hash != job['input_hash']:
+                    enqueue(c, self.config, row['id'], only_occurrence=job['occurrence'],
+                            replace_fields=options.get('replace_fields'), fill_missing=options.get('fill_missing', False))
+                    return
+                self._apply_sections(data, sections, payload, settings, rules, options)
+                if not errors:
+                    data['smart']['input_hash'] = cache_hash
+                    if not options.get('fill_missing'):
+                        c.execute("""INSERT INTO smart_cache VALUES(?,?,?,?,?) ON CONFLICT(calendar_id,hash,model)
+                            DO UPDATE SET result=excluded.result,expires_at=excluded.expires_at""",
+                                  (row['calendar_id'], cache_hash, self.config.openai_model,
+                                   dump(result), stamp(utcnow()+timedelta(days=30))))
+                self.s.validate_event(c, dict(c.execute('SELECT * FROM calendars WHERE id=?',(row['calendar_id'],)).fetchone()), data)
+                self._store(c, row, job['occurrence'], data, patch, background=True)
+                _, final_hash, _, _ = _payload(c, row, data, settings)
+                self._finish(c, job, errors, final_hash)
+        except (Problem, ValueError, KeyError, TypeError) as exc:
+            code = exc.code if isinstance(exc, Problem) else 'smart_invalid_response'
             with self.s.db.transaction() as c:
-                c.execute("INSERT INTO runtime VALUES('smart_last_result',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(dump({'state':code,'checked_at':stamp()}),))
-                if reservation:c.execute("UPDATE smart_usage SET state='uncertain' WHERE id=?",(reservation,))
-                if code in ('smart_auth_error','smart_request_error'):
-                    c.execute("INSERT INTO runtime VALUES('smart_blocked_config',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(digest(self.config.openai_api_key+self.config.openai_model),))
-                c.execute('UPDATE smart_jobs SET state=?,error=?,lease_until=NULL,next_at=? WHERE event_id=? AND occurrence=? AND generation=?',
-                    ('retry_wait' if retry else 'failed',code,stamp(utcnow()+timedelta(seconds=30*2**job['attempts']+random.randint(0,10))),job['event_id'],job['occurrence'],job['generation']))
-
+                if reservation:
+                    c.execute("UPDATE smart_usage SET state='uncertain' WHERE id=?", (reservation,))
+                running = c.execute("""SELECT 1 FROM smart_jobs WHERE event_id=? AND occurrence=?
+                    AND generation=? AND state='running'""", (*scope, job['generation'])).fetchone()
+                if running:
+                    self._finish(c, job, {getattr(exc, 'stage', 'response'): code}, job['input_hash'])
