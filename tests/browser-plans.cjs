@@ -61,6 +61,82 @@ const assert=require('node:assert/strict'),{mkdtempSync,rmSync}=require('node:fs
   }
   const timed=await p.evaluate(async()=>{state=await api('settings','PATCH',{timezone:'America/Los_Angeles'});const timed=await api('plans','POST',{title:'Zoned plan',type:'deadline',date:'2026-12-30',time:'12:00',timezone:'Europe/Warsaw'});tab='plans';page='main';await loadData();render();return timed});
   const zonedText=await p.locator('[data-plan-id="'+timed.id+'"] small').textContent();assert.ok(zonedText.includes('03:00 America/Los_Angeles')&&zonedText.includes('12:00 Europe/Warsaw'));
+  // A dense day keeps its plans and event cards in order in the same list scrollport.
+  await p.evaluate(async()=>{
+   selected='2026-12-29';tab='calendar';page='main';view='day';
+   await api('events','POST',{title:'Appointment with a friend',start:selected+'T13:00',end:selected+'T14:00',timezone:tz(),owner:'both'});
+   const long='A long plan title that should wrap onto several lines on a narrow phone ';
+   const first=await api('plans','POST',{title:long.repeat(2)+'LongUnbrokenWord'.repeat(7),owner:'mine',type:'scheduled',date:selected,time:'10:00',timezone:tz()});
+   for(let i=0;i<11;i++)await api('plans','POST',{title:['Buy groceries','Prepare the documents','Pick up the parcel'][i%3]+' '+(i+1),owner:i%2?'mine':'both',type:'scheduled',date:selected});
+   await api('plans/'+first.id,'PATCH',{revision:first.revision,completed:true});
+   await loadData();render();
+  });
+  const plansBlock=p.locator('.plans-day');
+  for(const language of ['ru','en'])for(const theme of ['light','dark'])for(const width of [320,390,430]){
+   await p.setViewportSize({width,height:width===320?568:844});
+   await p.evaluate(({language,theme})=>{
+    Object.assign(state.me,{language,theme,day_layout:'list'});render();
+    $('.day-checklist').scrollTop=0;
+   },{language,theme});
+   assert.equal(await plansBlock.locator('.plans-day-title').textContent(),language==='ru'?'Планы на день':'Plans for the day');
+   assert.equal(await plansBlock.locator('.plans-day-count').textContent(),'1/12');
+   assert.equal(await plansBlock.locator('.plan-row:visible').count(),12);
+   assert.equal(await plansBlock.locator('.plan-open small').textContent(),'10:00');
+   assert.equal(await plansBlock.locator('.completed .plan-check').getAttribute('aria-checked'),'true');
+   assert.ok(await p.evaluate(()=>{
+    const scroller=$('.day-checklist'),card=$('.plans-day'),event=$('.day-task'),last=$('.plans-day .plan-row:last-child');
+    return card.parentElement===scroller&&scroller.contains(event)
+     &&last.getBoundingClientRect().bottom<=card.getBoundingClientRect().bottom
+     &&card.getBoundingClientRect().bottom<event.getBoundingClientRect().top
+     &&$$('.plans-day .plan-row').every(row=>$('strong',row).getBoundingClientRect().right<=$('.plan-owner',row).getBoundingClientRect().left)
+     &&document.documentElement.scrollWidth<=innerWidth+1;
+   }));
+   await plansBlock.locator('summary').tap();
+   assert.equal(await plansBlock.locator('.plan-row:visible').count(),0);
+   await plansBlock.locator('summary').tap();
+   assert.equal(await plansBlock.locator('.plan-row:visible').count(),12);
+   assert.ok(await p.evaluate(()=>{
+    const list=$('.day-checklist');
+    list.scrollTop=list.scrollHeight;
+    const buttonTop=$('.calendar-actions .fab').getBoundingClientRect().top;
+    return list.scrollTop>0&&$('.day-task').getBoundingClientRect().bottom<=list.getBoundingClientRect().bottom
+     &&list.getBoundingClientRect().bottom<buttonTop;
+   }));
+   await p.evaluate(()=>{state.me.day_layout='timeline';render()});
+   assert.ok(await p.evaluate(()=>{
+    const plans=$('.timeline-plans'),grid=$('.timeline');
+    plans.scrollTop=plans.scrollHeight;
+    return plans.scrollTop>0&&grid.clientHeight>44
+     &&$('.plans-day .plan-row:last-child').getBoundingClientRect().bottom<=plans.getBoundingClientRect().bottom
+     &&plans.getBoundingClientRect().bottom<grid.getBoundingClientRect().top
+     &&grid.getBoundingClientRect().bottom<$('.calendar-actions .fab').getBoundingClientRect().top
+     &&$$('.timeline .hour').length===24;
+   }));
+  }
+  const funnel=await p.locator('[data-action=filters] svg path').getAttribute('d');
+  assert.match(funnel,/z$/i); // A closed outline replaces the three open lines.
+  for(const viewName of ['day','week','month']){
+   await p.evaluate(async viewName=>{view=viewName;await loadData();render()},viewName);
+   const button=p.locator('[data-action=filters]');
+   assert.equal(await button.locator('svg path').getAttribute('d'),funnel);
+   await button.click();
+   await p.locator('.filter-sheet [name=filter-status]').selectOption('done');
+   await p.locator('.filter-sheet [type=submit]').click();
+   await p.waitForSelector('.filter-sheet',{state:'detached'});
+   assert.ok(await button.evaluate(el=>el.classList.contains('selected')));
+   await button.click();
+   await p.locator('.filter-sheet [data-reset]').click();
+   await p.locator('.filter-sheet [type=submit]').click();
+   await p.waitForSelector('.filter-sheet',{state:'detached'});
+   assert.ok(await button.evaluate(el=>!el.classList.contains('selected')));
+  }
+  await p.evaluate(async()=>{tab='plans';await loadData();render()});
+  const planFilterButton=p.locator('[data-action=plan-toggle-filters]');
+  assert.equal(await planFilterButton.locator('svg path').getAttribute('d'),funnel);
+  await planFilterButton.click();
+  await p.locator('[data-action=plan-filter][data-owner=both]').click();
+  await p.waitForSelector('[data-action=plan-filter][data-owner=both][aria-pressed=true]');
+  assert.ok(await planFilterButton.evaluate(el=>el.classList.contains('selected')));
   await p.evaluate(()=>{page='touchbar';render()});
   assert.equal(await p.locator('[name=touchbar-item][value=plans]').isDisabled(),true);
   assert.equal(await p.locator('.touchbar-row[data-item=plans] .touchbar-handle').count(),0);
