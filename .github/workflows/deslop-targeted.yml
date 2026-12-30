@@ -1,0 +1,36 @@
+name: Approved screen browser verification
+on:
+  push:
+    branches:
+      - qa/deslop-approved-screens-71
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r requirements-dev.txt
+      - run: npm install --no-save playwright@1.56.0
+      - run: npx playwright install --with-deps chromium
+      - name: Event editor
+        if: ${{ !cancelled() }}
+        run: node tests/browser-event-surface.cjs
+      - name: Settings and connected calendars
+        if: ${{ !cancelled() }}
+        run: node tests/browser-settings.cjs
+      - name: Smart Events
+        if: ${{ !cancelled() }}
+        run: node tests/browser-smart-events.cjs
+      - name: Event date and time
+        if: ${{ !cancelled() }}
+        run: node tests/browser-event-datetime.cjs
+      - name: Google import navigation
+        if: ${{ !cancelled() }}
+        run: node tests/browser-google-import.cjs
