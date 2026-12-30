@@ -28,9 +28,11 @@ const {mkdtempSync,rmSync}=require('node:fs'),{tmpdir}=require('node:os'),{join}
   await page.route('**/api/google',r=>r.fulfill({json:{configured:true,accounts:[{state:'connected',sources:[{selected:true,state:'ready'}]}]}}));
   let appleState='connected';
   await page.route('**/api/icloud',r=>r.fulfill({json:{configured:true,accounts:[{state:appleState,sources:[{selected:true,state:'ready'}]}]}}));
-  await page.evaluate(async()=>{tab='settings';page='main';await loadData();await openSettingsSection('connections')});assert.deepEqual(await page.locator('.provider-status').allTextContents(),['Работает','Работает']);
+  await page.evaluate(async()=>{tab='settings';page='main';await loadData();await openSettingsSection('connections')});assert.deepEqual(await page.locator('.provider-status').allTextContents(),['Подключено','Подключено']);
+  assert.deepEqual(await page.locator('.provider-link').evaluateAll(rows=>rows.map(row=>row.dataset.action)),['google-open','icloud-open']);
+  assert.equal(await page.locator('[data-action=settings-back]').count(),1);
   appleState='needs_reconnect';await page.evaluate(async()=>{page='main';await loadData();await openSettingsSection('connections')});
-  assert.deepEqual(await page.locator('.provider-status').allTextContents(),['Работает','Нужно войти заново']);
+  assert.deepEqual(await page.locator('.provider-status').allTextContents(),['Подключено','Нужно войти заново']);
   appleState='connected';await page.evaluate(async()=>{page='main';await loadData();await openSettingsSection('memory')});
   assert.equal(await page.locator('.smart-rule').count(),1);
   await page.evaluate(()=>openSettingsSection('events'));await page.waitForSelector('[data-smart-pref=consent]');

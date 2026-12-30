@@ -52,7 +52,6 @@ body[data-page=form] .shell,body[data-page=detail] .shell{max-width:480px;paddin
 .surface-manual>summary>svg:first-child{width:17px;flex:none}
 .surface-manual-fields>label{margin-top:14px}
 .surface-translation-pending{font-size:12px;color:var(--accent)}
-.event-surface-form .event-form-save{width:100%;min-height:50px;margin-top:var(--space-6);border-radius:16px;font-size:15px;font-weight:500}
 .event-surface-detail .surface-handle{width:36px;height:4px;border-radius:8px;background:var(--line);margin:-11px auto 20px}
 .event-surface-detail .surface-detail-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 22px}
 .event-surface-detail .status-chip{background:var(--bg);padding:8px 12px;min-height:36px;font-size:12px;gap:7px}
@@ -102,3 +101,21 @@ body[data-page=form] .shell,body[data-page=detail] .shell{max-width:480px;paddin
 .ed-all-day{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:var(--bg);color:var(--ink);font-size:14px;margin:0 0 14px;min-height:44px}
 .ed-all-day input{width:18px;height:18px;min-height:18px;margin:0;accent-color:var(--accent-fill)}
 @media(max-width:370px){.event-surface-form,.event-surface-detail{padding:var(--space-4)}.event-surface-detail .detail-title{font-size:27px}.surface-schedule{padding:15px}.surface-schedule>strong{font-size:25px}.surface-backdrop .surface-modal{--dialog-padding:16px}.surface-field-pair{gap:var(--space-4);grid-template-columns:1fr}.surface-check{padding:10px;font-size:13px}}
+
+/* Compact editor disclosure rows; the detail card is intentionally untouched. */
+.event-surface-form .surface-section{margin-top:0;padding-top:0}
+.event-surface-form .surface-section>summary{min-height:48px;gap:8px;cursor:pointer}
+.event-surface-form .surface-section-label{flex:1;min-width:0;overflow-wrap:anywhere}
+.event-surface-form .surface-section-value{min-width:0;max-width:48%;color:var(--muted);font-size:12px;font-weight:400;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.event-surface-form .surface-section[open]>summary .surface-section-value{white-space:normal;overflow-wrap:anywhere}
+.event-surface-form .surface-section>summary>.svg-icon:last-child{margin-left:0}
+.event-surface-form .surface-section>summary:not(:has(.surface-section-value))>.svg-icon:last-child{margin-left:auto}
+.event-surface-form .surface-section[open]>summary>.svg-icon:last-child{transform:rotate(180deg)}
+.event-surface-form .surface-section[open]{padding-bottom:var(--space-3)}
+.event-surface-form .surface-menu-row{min-height:48px;gap:8px;padding:8px 0}
+.event-surface-form .surface-menu-row>span{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.event-surface-form .surface-menu-row small{color:var(--ink);font-size:16px;margin:0;font-weight:500}
+.event-surface-form .surface-menu-row strong{color:var(--muted);font-size:12px;text-align:right;max-width:48%}
+.event-surface-form .dst-fields{padding-bottom:0}
+body[data-page=form] .sub-screen>.header{background:var(--nav);z-index:6}
+@media(max-width:370px){.event-surface-form .surface-section>summary,.event-surface-form .surface-menu-row small{font-size:14px}}

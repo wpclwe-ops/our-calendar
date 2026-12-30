@@ -198,10 +198,10 @@ function paint(root=document){
  $$('.days',root).forEach(days=>days.style.gridTemplateRows=`repeat(${days.children.length/7},minmax(0,1fr))`);
 }
 function header(){
- const sub=page!=='main',form=page==='form',active=state.calendar?.active;
- const left=sub?button('back',`${icon('prev')}${t(form?'cancel':'back')}`,'header-back'):tg?.initData?button('close-app',t('close'),'header-back'):'';
- const right=form?`<button type="submit" form="event-form" class="header-save">${t('save')}</button>`:page==='detail'?'':active?button('tab',icon('settings'),'icon','data-tab="settings" aria-label="'+t('settings')+'"'):'';
- return `<header class="header ${tg?.initData&&!sub?'telegram-native':''}"><div class="header-side">${left}</div><div class="header-title">${form?t(currentEvent?'editEvent':'newEvent'):'Our Calendar'}${!form?'<small>mini app</small>':''}</div><div class="header-side right">${right}</div></header>`;
+ const sub=page!=='main',form=page==='form',active=state.calendar?.active,compactSettings=page==='settings-section'&&['connections','events'].includes(settingsSection);
+ const left=sub?button(compactSettings?'settings-back':'back',`${icon('prev')}${t(form?'cancel':'back')}`,'header-back'):tg?.initData?button('close-app',t('close'),'header-back'):'';
+ const right=form?`<button type="submit" form="event-form" class="header-save">${t('save')}</button>`:page==='detail'||compactSettings?'':active?button('tab',icon('settings'),'icon','data-tab="settings" aria-label="'+t('settings')+'"'):'';
+ return `<header class="header ${tg?.initData&&!sub?'telegram-native':''}"><div class="header-side">${left}</div><div class="header-title">${form?t(currentEvent?'editEvent':'newEvent'):'Our Calendar'}${!form&&!compactSettings?'<small>mini app</small>':''}</div><div class="header-side right">${right}</div></header>`;
 }
 const touchBarViews=['day','week','month'];
 function touchBarItems(){const items=state.me.touch_bar||['day','month','settings'];return [...items.filter(v=>touchBarViews.includes(v)),'plans','settings']}
@@ -224,6 +224,7 @@ function mountTouchBar(){
 function demo(){return cfg.demo?`<div class="demo">${t('demo')}<select id="demo-user" aria-label="Demo account">${['1','2','3'].map(x=>opt(x,'User '+x,state?.me.id)).join('')}</select></div>`:''}
 function render(){
  const formPanels=Object.fromEntries($$('#event-form [data-panel],.event-detail [data-panel]').map(el=>[el.dataset.panel,el.open]));
+ const settingsPanels=Object.fromEntries($$('.settings-events [data-settings-panel]').map(el=>[el.dataset.settingsPanel,el.open]));
  const oldNavigation=$('.calendar-motion-page:not(.motion-preview) .navigation-content'),navigationPosition=oldNavigation?{tab:document.body.dataset.tab,top:oldNavigation.scrollTop}:null;
  monthResize?.disconnect();monthResize=null;
  const oldAgenda=$('.month-with-agenda,.day-checklist'),agendaPosition=oldAgenda?{day:oldAgenda.dataset.date,top:oldAgenda.scrollTop}:null;
@@ -268,6 +269,7 @@ function render(){
  const agenda=$('.month-with-agenda,.day-checklist');if(agendaPosition&&agenda?.dataset.date===agendaPosition.day)agenda.scrollTop=agendaPosition.top;
  const timelinePlans=$('.timeline-plans');if(timelinePlansPosition&&timelinePlans?.dataset.date===timelinePlansPosition.day)timelinePlans.scrollTop=timelinePlansPosition.top;
  if(page==='main'&&navigationPosition?.tab===tab){const content=$('.navigation-content');if(content)content.scrollTop=navigationPosition.top}
+ if(page==='settings-section'&&settingsSection==='events')$$('.settings-events [data-settings-panel]').forEach(el=>{if(Object.hasOwn(settingsPanels,el.dataset.settingsPanel))el.open=settingsPanels[el.dataset.settingsPanel]});
  if(page==='touchbar')mountTouchBar();
  if(page==='main'&&tab==='calendar'&&!query){positionTimeline(document,timelinePosition);mountMonthScroll(monthPosition)}
 }
@@ -585,7 +587,7 @@ function providerStatusLabel(key){
  const connected=accounts.filter(a=>a.state==='connected');
  if(!connected.length)return t('providerNotConnected');
  if(connected.some(a=>a.sources?.some(s=>s.selected&&['delayed','unavailable','needs_reconnect','unsupported'].includes(s.state))))return t('providerDelayed');
- return t('serviceReady');
+ return t('g_connected');
 }
 function settingsPage(){return settingsMenu()}
 
@@ -877,6 +879,7 @@ const listTouch=CalendarTouch.mountList({
 const calendarTouch={active:()=>timelineTouch.active()||listTouch.active(),cancel:()=>{timelineTouch.cancel();listTouch.cancel()}};
 $('#app').addEventListener('click',async e=>{const el=e.target.closest('[data-action]');if(!el||busy||calendarSwipe.active()||calendarTouch.active())return;e.stopPropagation();const action=actions[el.dataset.action];if(!action)return;busy=true;try{await action(el)}catch(error){toast(error.message)}finally{busy=false}});
 $('#app').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.day')){e.preventDefault();e.target.click()}});
+$('#app').addEventListener('invalid',e=>{if(e.target.form?.id!=='event-form')return;for(let el=e.target.parentElement;el;el=el.parentElement)if(el.matches('details'))el.open=true},true);
 $('#app').addEventListener('submit',async e=>{if(e.target.id==='event-form'){e.preventDefault();if(busy)return;busy=true;e.target.classList.add('busy');try{await saveForm()}finally{busy=false;$('#event-form')?.classList.remove('busy')}}});
 $('#app').addEventListener('change',async e=>{const el=e.target;try{
  if(el.name==='touchbar-item'){if(busy){render();return}busy=true;try{const items=touchBarItems().filter(id=>!['plans','settings'].includes(id)&&id!==el.value);if(el.checked)items.push(el.value);await saveTouchBar([...items,'plans','settings'])}catch(error){render();throw error}finally{busy=false}return}
@@ -893,7 +896,7 @@ $('#app').addEventListener('change',async e=>{const el=e.target;try{
   if(el.value==='custom'){$('#custom-duration-row').hidden=false;$('[name=setting-default_duration]').focus();return}
   state=await api('settings','PATCH',{default_duration:Number(el.value)});render();return;
  }
- if(el.name==='repeat'||el.name.startsWith('repeat-')){captureForm();if(['repeat','repeat-end','repeat-month-mode'].includes(el.name))render();return}
+ if(el.name==='repeat'||el.name.startsWith('repeat-')){captureForm();if(['repeat','repeat-end','repeat-month-mode'].includes(el.name))render();else EventSurface.updateFormSummary(formEvent);return}
  if(el.name.startsWith('filter-')){filter[el.name.slice(7)]=el.value;await loadData();render();return}
  if(el.name==='event-status'){
   const value=el.value;if(currentEvent.rrule)await api('events/'+currentEvent.id+'/occurrence','POST',{occurrence:currentEvent.occurrence,revision:currentEvent.revision,scope:'one',changes:{status:value}});else await api('events/'+currentEvent.id,'PATCH',{revision:currentEvent.revision,status:value});
