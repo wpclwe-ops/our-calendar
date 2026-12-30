@@ -42,10 +42,23 @@ const expectedVersion=readFileSync(join(__dirname,'../pyproject.toml'),'utf8').m
   await back();await open('views');await page.locator('[data-action=settings-view][data-key=week_layout]').click();
   assert.equal(await page.locator('.settings-view-mini').count(),3);
   await page.locator('[data-action=settings-view-choose][data-value=seven]').click();await page.waitForFunction(()=>state.me.week_layout==='seven');await page.waitForSelector('.modal-backdrop',{state:'detached'});
+  await back();await open('connections');
+  for(const provider of ['google','icloud']){
+   await page.locator(`.provider-link[data-action=${provider}-open]`).click();await page.waitForFunction(provider=>page===provider,provider);
+   await page.locator('.header [data-action=back]').click();await page.waitForSelector('.settings-connections');
+  }
   await back();await open('events');
   assert.equal(await page.locator('[name=setting-notify_at_start],.delivery-row').count(),0);
   assert.equal(await page.locator('#daily-summary-time').isDisabled(),true);
+  assert.equal(await page.locator('#daily-summary-time').isVisible(),false);
+  assert.equal(await page.locator('[data-action=settings-back]').count(),1);
+  const help=page.locator('[data-settings-panel=notifications]');await help.locator('summary').click();
+  assert.equal(await help.evaluate(el=>el.open),true);
   await page.locator('[data-personal-pref=daily_summary_enabled]').check();await page.waitForFunction(()=>state.me.daily_summary_enabled===true);
+  assert.equal(await help.evaluate(el=>el.open),true,'help stays open after a settings update');
+  assert.equal(await page.locator('#daily-summary-time').isVisible(),true);
+  const consent=page.locator('[data-settings-panel=consent]');await consent.locator('summary').click();
+  assert.equal(await consent.locator('[data-smart-pref=include_internal]').isVisible(),true);await consent.locator('summary').click();
   await page.locator('#daily-summary-time').fill('08:17');await page.locator('#daily-summary-time').blur();
   await page.waitForFunction(()=>state.me.daily_summary_time==='08:17');
   const partnerSummary=await page.evaluate(async()=>{const auth=await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({demo_user:'2'})}).then(r=>r.json());return auth.state.me});

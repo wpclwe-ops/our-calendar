@@ -10,6 +10,8 @@ const EventSurface=(()=>{
  const name=id=>state.members.find(m=>m.id===id)?.name||ownership(id);
  const owner=id=>id==='both'?state.members.map(m=>m.name).filter(Boolean).join(' & ')||t('both'):name(id);
  function reset(){language=state.me.language==='ru'?'en':'ru';translationRequest=null}
+ const sectionSummary=(symbol,label,value)=>`${icon(symbol)}<span class="surface-section-label">${t(label)}</span><small class="surface-section-value">${esc(value)}</small>${icon('down')}`;
+ function updateFormSummary(e){const value=$('#event-form [data-panel=repeat] .surface-section-value');if(value)value.textContent=recurrenceLabel(e)}
  function form(e){
   const all=e.all_day,last=all?addDays(e.end,-1):e.end.slice(0,10),first=e.start.slice(0,10);
   const dates=dateLabel(first,{day:'numeric',month:'long',year:'numeric'})+(first!==last?' — '+dateLabel(last,{day:'numeric',month:'long',year:'numeric'}):'');
@@ -23,9 +25,9 @@ const EventSurface=(()=>{
    <div class="surface-field-pair">${labelRow('category',select('category_id',[['',t('noCategory')],...categories.map(c=>[c.id,catName(c.id)])],e.category_id||''))}${labelRow('eventOwner',select('owner',[[state.me.id,name(state.me.id)],...state.members.filter(m=>m.id!==state.me.id).map(m=>[m.id,m.name]),['both',t('both')]],e.owner))}</div>
    ${labelRow('location',input('location',e.location))}
    ${labelRow('description',`<textarea name="description" rows="3">${esc(e.description)}</textarea>`)}
-   <details class="surface-section surface-recurrence" data-panel="repeat" open><summary>${icon('repeat')}<span>${t('repeat')}</span>${icon('down')}</summary>${recurrenceEditor(e)}</details>
+   <details class="surface-section surface-recurrence" data-panel="repeat"><summary>${sectionSummary('repeat','repeat',recurrenceLabel(e))}</summary>${recurrenceEditor(e)}</details>
    <section class="surface-section surface-notifications">${button('form-reminders',`${icon('bell')}<span><small>${t('eventNotifications')}</small><strong>${esc(summary(e.reminders?.[state.me.id]||[]))}</strong></span>${icon('next')}`,'surface-menu-row','aria-haspopup="dialog"')}<div hidden>${reminderEditor(e.reminders?.[state.me.id]||[])}</div></section>
-   <details class="surface-section translation-fields" data-panel="translation" open><summary>${icon('language')}<span>${t('eventTranslation')}</span>${icon('down')}</summary>
+   <details class="surface-section translation-fields" data-panel="translation"><summary>${sectionSummary('language','eventTranslation',translationRequest?t('eventPendingTranslation'):'RU / EN')}</summary>
     <div class="segment surface-languages">${['ru','en'].map(l=>button('form-translation-language',l==='ru'?'Русский':'English',l===language?'active':'',`data-lang="${l}" aria-pressed="${l===language}"`)).join('')}</div>
     <div class="surface-translation-preview"><small>${t(manual?'eventManual':'eventAutoTranslation')}${tr.stale?' · '+t('stale'):''}</small><strong>${esc(tr.title||e.title)}</strong><p>${esc(tr.description||e.description)}</p></div>
     ${button('form-retranslate',icon('refresh')+t('translateAgain'),'surface-secondary',cfg.integrations?.translation==='configured'?'':'disabled')}
@@ -36,7 +38,6 @@ const EventSurface=(()=>{
    </details>
    <details class="surface-section" data-panel="extra"><summary>${icon('globe')}<span>${t('eventExtra')}</span>${icon('down')}</summary>${labelRow('timezone',input('timezone',e.timezone,'text','required list="timezones"'))}${labelRow('links',`<textarea name="links" rows="2">${esc(e.links.join('\n'))}</textarea>`)}</details>
    <details class="surface-section dst-fields" data-panel="dst"><summary>${icon('clock')}<span>${t('repeatedHour')}</span>${icon('down')}</summary><p class="privacy">${t('ambiguous')}</p><div class="fields">${field('start',select('fold',[['','—'],['0',t('firstFold')],['1',t('secondFold')]],e.fold===undefined?'':String(e.fold)))}${field('end',select('end_fold',[['','—'],['0',t('firstFold')],['1',t('secondFold')]],e.end_fold===undefined?'':String(e.end_fold)))}</div></details>
-   <button type="submit" class="primary event-form-save">${t('save')}</button>
    <datalist id="timezones">${['Europe/Warsaw','Europe/Amsterdam','Europe/Kyiv','Europe/London','Australia/Melbourne','UTC'].map(v=>`<option value="${v}">`).join('')}</datalist></form>`;
  }
  function detail(e,lang){
@@ -126,5 +127,5 @@ const EventSurface=(()=>{
  }
  function more(){const {el,close}=modal(t('eventMore'),button('surface-delete',icon('trash')+t('delete'),'danger full'));$('[data-action=surface-delete]',el).onclick=async()=>{close();if(busy)return;busy=true;try{await deleteCalendarEvent(currentEvent)}catch(err){toast(err.message)}finally{busy=false}}}
  const consumeTranslation=()=>{const pending=translationRequest;translationRequest=null;return pending};
- return {words,form,detail,reset,statusDialog,remindersDialog,changeLanguage,queueTranslation,more,consumeTranslation,summary,checkedReminders};
+ return {words,form,detail,reset,updateFormSummary,statusDialog,remindersDialog,changeLanguage,queueTranslation,more,consumeTranslation,summary,checkedReminders};
 })();
